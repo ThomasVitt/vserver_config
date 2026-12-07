@@ -3,3 +3,4 @@ peers.yml
 privatekey
 *.key
 clients/*.conf
+.ansible/
