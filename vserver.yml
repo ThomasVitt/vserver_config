@@ -1,0 +1,9 @@
+---
+# WireGuard-Server auf dem vServer (Ubuntu 24.04), per SSH
+#   ansible-playbook -i inventories/vserver vserver.yml
+- name: vServer einrichten
+  hosts: vserver
+  become: true
+  roles:
+    - role: wireguard_server
+      tags: [wireguard]

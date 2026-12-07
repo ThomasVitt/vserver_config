@@ -1,0 +1,5 @@
+inventories/vserver/group_vars/vserver/peers.yml
+peers.yml
+privatekey
+*.key
+clients/*.conf

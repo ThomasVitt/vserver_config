@@ -1,0 +1,170 @@
+---
+- name: WireGuard-Pakete installieren
+  ansible.builtin.apt:
+    name:
+      - wireguard
+      - wireguard-tools
+      - iputils-ping
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# ---------- WireGuard (Client -> vServer) ----------
+- name: WireGuard-Verzeichnis absichern
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    mode: "0700"
+
+- name: Pi-Private-Key generieren (nur falls nicht vorhanden)
+  ansible.builtin.shell: umask 077 && wg genkey > /etc/wireguard/private.key
+  args:
+    creates: /etc/wireguard/private.key
+
+- name: Pi-Public-Key ableiten
+  ansible.builtin.shell: wg pubkey < /etc/wireguard/private.key > /etc/wireguard/public.key
+  args:
+    creates: /etc/wireguard/public.key
+
+- name: Private Key einlesen
+  ansible.builtin.slurp:
+    src: /etc/wireguard/private.key
+  register: wg_private_key_raw
+  no_log: true
+
+- name: Public Key einlesen
+  ansible.builtin.slurp:
+    src: /etc/wireguard/public.key
+  register: wg_public_key_raw
+
+- name: Sicherstellen, dass das LAN des Pi nicht in den AllowedIPs steht
+  ansible.builtin.assert:
+    that:
+      - wg_lan_network | length > 0
+      - wg_lan_network not in (wg_allowed_ips.split(',') | map('trim') | list)
+    fail_msg: >-
+      {{ wg_lan_network }} ist das LAN des Pi und darf nicht in wg_allowed_ips stehen,
+      sonst wird das lokale Netz in den Tunnel geroutet. Es gehoert auf den vServer
+      (Peer des Pi) und auf die Clients wie den Mac.
+  when: wg_lan_forwarding | bool
+
+- name: iptables installieren (für NAT/Forwarding ins LAN)
+  ansible.builtin.apt:
+    name: iptables
+    state: present
+  when: wg_lan_forwarding | bool
+
+- name: IP-Forwarding aktivieren
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/99-wireguard-forward.conf
+    sysctl_set: true
+    state: present
+    reload: true
+  when: wg_lan_forwarding | bool
+
+- name: WireGuard-Konfiguration schreiben
+  ansible.builtin.template:
+    src: wg0.conf.j2
+    dest: "/etc/wireguard/{{ wg_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    wg_private_key: "{{ wg_private_key_raw.content | b64decode | trim }}"
+  no_log: true
+  notify: Restart WireGuard
+
+- name: Systemd-Drop-in-Verzeichnis anlegen
+  ansible.builtin.file:
+    path: "/etc/systemd/system/wg-quick@{{ wg_interface }}.service.d"
+    state: directory
+    mode: "0755"
+
+- name: Drop-in - erst nach Netzwerk starten, bei Fehler neu versuchen
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/wg-quick@{{ wg_interface }}.service.d/override.conf"
+    mode: "0644"
+    content: |
+      [Unit]
+      Wants=network-online.target
+      After=network-online.target nss-lookup.target
+      StartLimitIntervalSec=0
+
+      [Service]
+      Restart=on-failure
+      RestartSec=15
+  notify:
+    - Reload systemd
+    - Restart WireGuard
+
+- name: Watchdog-Skript installieren
+  ansible.builtin.copy:
+    dest: /usr/local/bin/wg-watchdog.sh
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Prueft die Verbindung zum vServer; baut sie bei Ausfall neu auf.
+      IF="{{ wg_interface }}"
+      if ! ip link show "$IF" >/dev/null 2>&1; then
+        systemctl restart "wg-quick@$IF"; exit 0
+      fi
+      if ! ping -c 2 -W 3 -I "$IF" {{ wg_server_tunnel_ip }} >/dev/null 2>&1; then
+        logger -t wg-watchdog "vServer nicht erreichbar, starte $IF neu"
+        systemctl restart "wg-quick@$IF"
+      fi
+
+- name: Watchdog-Service anlegen
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wg-watchdog.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=WireGuard Verbindungs-Watchdog
+      After=network-online.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/wg-watchdog.sh
+  notify: Reload systemd
+
+- name: Watchdog-Timer anlegen (jede Minute)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wg-watchdog.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=WireGuard Watchdog alle 60s
+
+      [Timer]
+      OnBootSec=2min
+      OnUnitActiveSec=60s
+
+      [Install]
+      WantedBy=timers.target
+  notify: Reload systemd
+
+- name: Systemd neu laden
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: WireGuard beim Booten aktivieren und starten
+  ansible.builtin.service:
+    name: "wg-quick@{{ wg_interface }}"
+    state: started
+    enabled: true
+
+- name: Watchdog-Timer aktivieren
+  ansible.builtin.systemd:
+    name: wg-watchdog.timer
+    state: started
+    enabled: true
+
+
+- name: Hinweise ausgeben
+  ansible.builtin.debug:
+    msg:
+      - "Public Key von {{ pi_name }} (auf dem vServer als Peer eintragen): {{ wg_public_key_raw.content | b64decode | trim }}"
+      - "vServer, Peer {{ pi_name }}: allowed_ips: {{ wg_address.split('/')[0] }}/32{{ (', ' ~ wg_lan_network) if wg_lan_forwarding | bool else '' }}"
+      - "Clients (z. B. Mac), Peer vServer: AllowedIPs = {{ wg_tunnel_network }}{{ (', ' ~ wg_lan_network) if wg_lan_forwarding | bool else '' }}"

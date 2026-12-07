@@ -1,0 +1,83 @@
+---
+# ---------- Basis ----------
+- name: Zeitzone setzen
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Apt-Cache aktualisieren und System upgraden
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: dist
+    cache_valid_time: 3600
+
+- name: Benötigte Pakete installieren
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - apparmor
+      - libcap2-bin
+      - wireguard
+      - wireguard-tools
+      - iputils-ping
+      - bluez                 # Host-Bluetooth-Stack, von HA ueber DBus genutzt
+      - dbus
+      - rfkill
+      - python3-docker
+    state: present
+
+# ---------- Docker ----------
+- name: Docker-GPG-Key ablegen
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/debian/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Docker-Repository hinzufügen
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch={{ 'arm64' if ansible_architecture == 'aarch64' else 'armhf' }}
+      signed-by=/etc/apt/keyrings/docker.asc]
+      https://download.docker.com/linux/debian
+      {{ ansible_distribution_release }} stable
+    filename: docker
+    state: present
+
+- name: Docker installieren
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+
+- name: Docker aktivieren und starten
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Benutzer zur docker-Gruppe hinzufügen
+  ansible.builtin.user:
+    name: "{{ raspi_user }}"
+    groups: docker
+    append: true
+
+# ---------- Bluetooth (Host) ----------
+- name: Bluetooth nicht per rfkill blockieren
+  ansible.builtin.command: rfkill unblock bluetooth
+  changed_when: false
+  failed_when: false
+
+- name: DBus und Bluetooth-Dienst aktivieren und starten
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - dbus
+    - bluetooth
+

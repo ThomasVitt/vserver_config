@@ -1,0 +1,14 @@
+---
+pi_name: home_pi_5
+raspi_user: pi
+
+# WireGuard
+wg_address: 10.8.0.6/24                 # Tunnel-IP des Pi
+
+# Tunnel -> Heim-LAN: bewusst aus. 192.168.178.0/24 ist das Fritzbox-Standardnetz;
+# ein Client (z. B. MacBook), der selbst in so einem Netz haengt, wuerde sein lokales
+# LAN in den Tunnel routen. Zum Aktivieren auf true setzen und auf dem vServer
+# 192.168.178.0/24 in die allowed_ips des Peers home_pi_5 aufnehmen.
+wg_lan_forwarding: false
+wg_lan_interface: eth0
+wg_lan_network: 192.168.178.0/24

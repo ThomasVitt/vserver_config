@@ -1,0 +1,16 @@
+---
+# Raspberry Pi: Home Assistant (Docker) + WireGuard-Client zum vServer.
+# Laeuft immer lokal auf dem jeweiligen Pi, z. B.:
+#   ansible-playbook -i inventories/stall_pi_4 raspi.yml --ask-become-pass
+#   ansible-playbook -i inventories/home_pi_5  raspi.yml --ask-become-pass
+- name: Raspberry Pi einrichten
+  hosts: raspi
+  connection: local
+  become: true
+  roles:
+    - role: raspi_base
+      tags: [system]
+    - role: homeassistant
+      tags: [homeassistant]
+    - role: wireguard_client
+      tags: [wireguard]

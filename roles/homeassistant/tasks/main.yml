@@ -1,0 +1,30 @@
+---
+- name: Config-Verzeichnis für Home Assistant anlegen
+  ansible.builtin.file:
+    path: "{{ ha_config_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Home Assistant Container starten
+  community.docker.docker_container:
+    name: homeassistant
+    image: "{{ ha_image }}"
+    pull: true
+    state: started
+    restart_policy: unless-stopped
+    network_mode: host
+    privileged: true          # nötig für USB-Sticks (Zigbee/Z-Wave)
+    capabilities:             # Bluetooth: Raw-Zugriff auf HCI/Netzwerk-Adapter
+      - NET_ADMIN
+      - NET_RAW
+    env:
+      TZ: "{{ timezone }}"
+    volumes:
+      - "{{ ha_config_dir }}:/config"
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro
+
+
+- name: Home Assistant URL ausgeben
+  ansible.builtin.debug:
+    msg: "Home Assistant: http://{{ ansible_default_ipv4.address }}:8123"
