@@ -35,5 +35,5 @@ wg_peers:
     public_key: "X+51/P//phhwE9OqEwbZWAAi/C+ag98KBeRNrTOw5WU="
     allowed_ips: 10.8.0.5/32
   - name: home_pi_5
-    public_key: "<PUBLIC_KEY_HOME_PI_5>"
+    public_key: "BC8NVAyjcgqkdevjanWbf3ORgcuXBeoMNXhWBSM3iig="
     allowed_ips: 10.8.0.6/32
