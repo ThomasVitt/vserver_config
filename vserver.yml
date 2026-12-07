@@ -3,7 +3,7 @@
 #   ansible-playbook -i inventories/vserver vserver.yml
 - name: vServer einrichten
   hosts: vserver
-  become: true
+  connection: local
   roles:
     - role: wireguard_server
       tags: [wireguard]
