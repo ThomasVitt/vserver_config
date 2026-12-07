@@ -1,0 +1,18 @@
+---
+timezone: Europe/Berlin
+ha_config_dir: /opt/homeassistant/config
+ha_image: ghcr.io/home-assistant/home-assistant:stable
+
+# Custom Components, z. B.
+#  - name: bosch_k40rf
+#    repo: https://github.com/luc-ass/ha-bosch-k40rf
+#    version: v0.1.17
+ha_custom_components: []
+
+# Export aller Zustaende an InfluxDB-2-API (lokaler Telegraf, Rolle monitoring_client)
+ha_influxdb_enabled: false
+ha_influxdb_url: http://127.0.0.1:8086
+ha_influxdb_max_retries: 10
+ha_influxdb_include_domains: [sensor, binary_sensor]
+ha_influxdb_include_entity_globs: []
+ha_influxdb_ignore_attributes: [state_class, unit_of_measurement, device_class, icon, options, attribution]

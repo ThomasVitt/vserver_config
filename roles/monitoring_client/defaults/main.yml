@@ -1,0 +1,18 @@
+---
+# Home Assistant -> Telegraf (lokal, InfluxDB-2-API) -> Mosquitto (lokal, puffert)
+#   -> Bridge ueber WireGuard -> Mosquitto auf dem vServer
+monitoring_enabled: false
+monitoring_site: ""                       # z. B. home, stall (Topic-Prefix + Tag "site")
+monitoring_mqtt_remote: "10.8.0.1:1883"   # Mosquitto auf dem vServer (nur ueber wg0)
+monitoring_mqtt_user: "{{ pi_name }}"
+monitoring_mqtt_password: ""              # aus dem Vault
+# Puffer, solange der Tunnel weg ist (je Nachricht ~10 s Daten -> 100000 ~ 11 Tage)
+monitoring_max_queued_messages: 100000
+# Wie oft der Puffer auf Disk gesichert wird (s). Kleiner = weniger Verlust bei
+# Stromausfall, aber mehr Schreiblast auf SD-Karte/SSD.
+monitoring_autosave_interval: 300
+
+monitoring_base_dir: /opt/monitoring
+monitoring_mosquitto_image: eclipse-mosquitto:2.0
+monitoring_telegraf_image: telegraf:1.39
+monitoring_telegraf_listen: "127.0.0.1:8086"

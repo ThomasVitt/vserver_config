@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# Nur Filter/Optionen. Die Verbindung wird einmalig in der HA-Oberflaeche
+# eingerichtet (Einstellungen -> Geraete & Dienste -> InfluxDB):
+#   Version 2, URL {{ ha_influxdb_url }}, SSL aus,
+#   Token/Organisation/Bucket beliebig (z. B. local / local / homeassistant)
+max_retries: {{ ha_influxdb_max_retries }}
+default_measurement: state
+tags_attributes:
+  - friendly_name
+ignore_attributes: {{ ha_influxdb_ignore_attributes | to_json }}
+include:
+  domains: {{ ha_influxdb_include_domains | to_json }}
+{% if ha_influxdb_include_entity_globs | length > 0 %}
+  entity_globs: {{ ha_influxdb_include_entity_globs | to_json }}
+{% endif %}

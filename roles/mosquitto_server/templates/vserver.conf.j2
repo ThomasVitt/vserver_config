@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+per_listener_settings false
+{% for addr in mqtt_listen_addresses %}
+listener {{ mqtt_port }} {{ addr }}
+{% endfor %}
+allow_anonymous false
+password_file /etc/mosquitto/passwd
+acl_file /etc/mosquitto/acl
+max_queued_messages {{ mqtt_max_queued_messages }}
+max_queued_bytes 0

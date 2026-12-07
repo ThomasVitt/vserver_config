@@ -1,0 +1,4 @@
+---
+- name: Restart Home Assistant
+  ansible.builtin.command: docker restart homeassistant
+  changed_when: true

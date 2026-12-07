@@ -1,0 +1,14 @@
+---
+# Gemeinsame Werte; Pi-spezifisches (wg_address, LAN) steht im jeweiligen Inventory
+wg_interface: wg0
+wg_server_endpoint: "vpn.tvitt.de:51820"   # oeffentliche Domain + Port des vServers
+wg_server_public_key: "fMQNQtg6YTVv0XrWU1TcCAU6CrnDPffxixWpfjDzNAk="
+wg_server_tunnel_ip: 10.8.0.1              # Tunnel-IP des vServers (fuer den Watchdog-Ping)
+# Ziele, die durch den Tunnel gehen. Das lokale Netz des Pi gehoert hier NICHT hinein.
+wg_allowed_ips: 10.8.0.0/24
+wg_tunnel_network: 10.8.0.0/24             # Quelladressen, die ins LAN maskiert werden
+
+# Tunnel -> LAN (IP-Forwarding + NAT, in wg0.conf als PostUp/PostDown)
+wg_lan_forwarding: false
+wg_lan_interface: eth0                     # Interface des Pi im LAN (eth0 oder wlan0)
+wg_lan_network: ""                         # LAN hinter dem Pi

@@ -1,0 +1,25 @@
+---
+# Nur aus dem VPN erreichbar: MQTT (Pis -> vServer), Grafana
+wg_vpn_only_tcp_ports: [1883, 3000]
+
+# MQTT: Pis duerfen nur in ihren eigenen Standort-Prefix schreiben
+mqtt_users:
+  - name: telegraf
+    password: "{{ vault_mqtt_password_telegraf }}"
+    acl: ["read #"]
+  - name: home_pi_5
+    password: "{{ vault_mqtt_password_home_pi_5 }}"
+    acl: ["write home/#"]
+  - name: stall_pi_4
+    password: "{{ vault_mqtt_password_stall_pi_4 }}"
+    acl: ["write stall/#"]
+
+telegraf_mqtt_password: "{{ vault_mqtt_password_telegraf }}"
+
+influxdb_org: tvitt
+influxdb_bucket: homeassistant
+influxdb_retention: "0"          # unbegrenzt
+influxdb_admin_password: "{{ vault_influxdb_admin_password }}"
+influxdb_admin_token: "{{ vault_influxdb_admin_token }}"
+
+grafana_admin_password: "{{ vault_grafana_admin_password }}"

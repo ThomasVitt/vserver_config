@@ -1,0 +1,17 @@
+---
+# vServer (Ubuntu 24.04), per SSH:
+#   ansible-playbook -i inventories/vserver vserver.yml
+- name: vServer einrichten
+  hosts: vserver
+  become: true
+  roles:
+    - role: wireguard_server
+      tags: [wireguard]
+    - role: mosquitto_server
+      tags: [monitoring, mosquitto]
+    - role: influxdb
+      tags: [monitoring, influxdb]
+    - role: telegraf_server
+      tags: [monitoring, telegraf]
+    - role: grafana
+      tags: [monitoring, grafana]

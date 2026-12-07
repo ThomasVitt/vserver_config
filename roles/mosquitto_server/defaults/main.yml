@@ -1,0 +1,10 @@
+---
+mqtt_listen_addresses: [127.0.0.1, 10.8.0.1]
+mqtt_port: 1883
+# Wartende Nachrichten je Client mit persistenter Session (z. B. Telegraf)
+mqtt_max_queued_messages: 100000
+# Benutzer mit Passwort (aus dem Vault) und Topic-Rechten
+mqtt_users: []
+#  - name: telegraf
+#    password: "{{ vault_mqtt_password_telegraf }}"
+#    acl: ["read #"]

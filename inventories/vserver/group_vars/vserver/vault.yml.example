@@ -1,0 +1,10 @@
+# Vorlage fuer vault.yml (verschluesselt). Anlegen mit:
+#   ansible-vault create inventories/vserver/group_vars/vserver/vault.yml
+# und diese Variablen mit eigenen Werten eintragen, z. B. per `openssl rand -hex 32`.
+# vault_mqtt_password_<pi> muss gleich dem vault_mqtt_password im Vault des Pi sein.
+vault_mqtt_password_telegraf: "<zufall>"
+vault_mqtt_password_home_pi_5: "<zufall>"
+vault_mqtt_password_stall_pi_4: "<zufall>"
+vault_influxdb_admin_password: "<zufall>"
+vault_influxdb_admin_token: "<zufall, mind. 32 Zeichen>"
+vault_grafana_admin_password: "<zufall>"

@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+persistence true
+persistence_location /mosquitto/data/
+autosave_interval {{ monitoring_autosave_interval }}
+max_queued_messages {{ monitoring_max_queued_messages }}
+max_queued_bytes 0
+log_dest stdout
+
+# Nur lokal (Telegraf)
+listener 1883 127.0.0.1
+allow_anonymous true
+
+# Bridge zum vServer; persistente Session -> Nachrichten bleiben bei
+# Tunnel-Ausfall hier liegen und werden danach nachgeliefert
+connection vserver
+address {{ monitoring_mqtt_remote }}
+bridge_protocol_version mqttv311
+remote_clientid bridge-{{ pi_name }}
+remote_username {{ monitoring_mqtt_user }}
+remote_password {{ monitoring_mqtt_password }}
+cleansession false
+local_cleansession false
+notifications false
+keepalive_interval 60
+restart_timeout 10 120
+topic influx/# out 1 "" {{ monitoring_site }}/

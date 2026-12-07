@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+apiVersion: 1
+providers:
+  - name: vserver_config
+    folder: Ansible
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

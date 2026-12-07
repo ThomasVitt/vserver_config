@@ -1,0 +1,93 @@
+---
+- name: Sicherstellen, dass InfluxDB-Zugangsdaten gesetzt sind
+  ansible.builtin.assert:
+    that:
+      - influxdb_admin_password | length >= 8
+      - influxdb_admin_token | length >= 32
+    fail_msg: "influxdb_admin_password (>= 8 Zeichen) / influxdb_admin_token (>= 32 Zeichen) fehlen im Vault."
+  no_log: true
+
+- name: Paket python3-debian fuer deb822-Repositories installieren
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: InfluxData-Repository hinzufuegen
+  ansible.builtin.deb822_repository:
+    name: influxdata
+    types: deb
+    uris: https://repos.influxdata.com/debian
+    suites: stable
+    components: main
+    signed_by: https://repos.influxdata.com/influxdata-archive.key
+  register: influxdata_repo
+
+- name: InfluxDB 2 installieren
+  ansible.builtin.apt:
+    name:
+      - influxdb2
+      - influxdb2-cli
+    state: present
+    update_cache: "{{ influxdata_repo is changed }}"
+
+- name: InfluxDB nur lokal lauschen lassen
+  ansible.builtin.lineinfile:
+    path: /etc/influxdb/config.toml
+    regexp: '^http-bind-address\s*='
+    line: 'http-bind-address = "{{ influxdb_bind_address }}"'
+  notify: Restart influxdb
+
+- name: Telemetrie an InfluxData abschalten
+  ansible.builtin.lineinfile:
+    path: /etc/influxdb/config.toml
+    regexp: '^reporting-disabled\s*='
+    line: "reporting-disabled = true"
+  notify: Restart influxdb
+
+- name: InfluxDB aktivieren und starten
+  ansible.builtin.service:
+    name: influxdb
+    state: started
+    enabled: true
+
+- name: Handler jetzt ausfuehren (Bind-Adresse muss vor dem Setup stimmen)
+  ansible.builtin.meta: flush_handlers
+
+- name: Warten, bis InfluxDB bereit ist
+  ansible.builtin.uri:
+    url: "{{ influxdb_url }}/health"
+  register: influxdb_health
+  until: influxdb_health.status == 200
+  retries: 30
+  delay: 2
+
+- name: Pruefen, ob InfluxDB schon eingerichtet ist
+  ansible.builtin.uri:
+    url: "{{ influxdb_url }}/api/v2/setup"
+  register: influxdb_setup_state
+
+- name: InfluxDB einrichten (Org, Bucket, Admin, Token)
+  ansible.builtin.command:
+    argv:
+      - influx
+      - setup
+      - --host
+      - "{{ influxdb_url }}"
+      - --org
+      - "{{ influxdb_org }}"
+      - --bucket
+      - "{{ influxdb_bucket }}"
+      - --username
+      - "{{ influxdb_admin_user }}"
+      - --password
+      - "{{ influxdb_admin_password }}"
+      - --token
+      - "{{ influxdb_admin_token }}"
+      - --retention
+      - "{{ influxdb_retention }}"
+      - --force
+  when: influxdb_setup_state.json.allowed | bool
+  changed_when: true
+  no_log: true

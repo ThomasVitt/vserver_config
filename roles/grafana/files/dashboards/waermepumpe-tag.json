@@ -1,0 +1,429 @@
+{
+  "uid": "waermepumpe-tag",
+  "title": "Waermepumpe - Tag",
+  "tags": [
+    "homeassistant",
+    "bosch"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "time": {
+    "from": "now/d",
+    "to": "now/d"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "label": "Standort",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: \"homeassistant\", tag: \"site\")",
+        "definition": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: \"homeassistant\", tag: \"site\")",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "sort": 1,
+        "current": {
+          "text": "home",
+          "value": "home"
+        }
+      },
+      {
+        "name": "filter",
+        "label": "Filter entity_id (Regex)",
+        "type": "textbox",
+        "query": ".*",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "heat_entity",
+        "label": "Waermezaehler (kWh)",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nschema.measurementTagValues(bucket: \"homeassistant\", measurement: \"kWh\", tag: \"entity_id\")",
+        "definition": "import \"influxdata/influxdb/schema\"\nschema.measurementTagValues(bucket: \"homeassistant\", measurement: \"kWh\", tag: \"entity_id\")",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "sort": 1
+      },
+      {
+        "name": "power_entity",
+        "label": "Stromzaehler Verdichter (kWh)",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nschema.measurementTagValues(bucket: \"homeassistant\", measurement: \"kWh\", tag: \"entity_id\")",
+        "definition": "import \"influxdata/influxdb/schema\"\nschema.measurementTagValues(bucket: \"homeassistant\", measurement: \"kWh\", tag: \"entity_id\")",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Temperaturen",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\")\n  |> filter(fn: (r) => r._measurement == \"°C\")\n  |> filter(fn: (r) => r.entity_id =~ /${filter}/)\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"friendly_name\", \"entity_id\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "displayName": "${__field.labels.friendly_name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "min",
+            "max",
+            "mean",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Leistung",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\")\n  |> filter(fn: (r) => r._measurement == \"W\" or r._measurement == \"kW\")\n  |> filter(fn: (r) => r.entity_id =~ /${filter}/)\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"friendly_name\", \"entity_id\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "displayName": "${__field.labels.friendly_name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "min",
+            "max",
+            "mean",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Durchfluss, Druck, Modulation, Drehzahl",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\")\n  |> filter(fn: (r) => r._measurement == \"%\" or r._measurement == \"bar\" or r._measurement == \"l/min\" or r._measurement == \"L/min\" or r._measurement == \"rpm\" or r._measurement == \"Hz\")\n  |> filter(fn: (r) => r.entity_id =~ /${filter}/)\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"friendly_name\", \"entity_id\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "displayName": "${__field.labels.friendly_name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "min",
+            "max",
+            "mean",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Einheit steht im Messwertnamen (_measurement); bei Bedarf Filter oben nutzen."
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Energie pro Tag (kWh)",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\n\nfrom(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\")\n  |> filter(fn: (r) => r.entity_id =~ /${filter}/)\n  |> aggregateWindow(every: 1d, fn: spread, createEmpty: false, timeSrc: \"_start\")\n  |> keep(columns: [\"_time\", \"_value\", \"friendly_name\", \"entity_id\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "displayName": "${__field.labels.friendly_name}",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "barAlignment": -1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "min",
+            "max",
+            "mean",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "timeFrom": "14d",
+      "description": "Tageszuwachs der Energiezaehler (max - min je Kalendertag)."
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Tages-Arbeitszahl (Waerme / Strom)",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\n\nheat = from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\" and r.entity_id == \"${heat_entity}\")\n  |> aggregateWindow(every: 1d, fn: spread, createEmpty: false, timeSrc: \"_start\")\n  |> keep(columns: [\"_time\", \"_value\"])\npower = from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\" and r.entity_id == \"${power_entity}\")\n  |> aggregateWindow(every: 1d, fn: spread, createEmpty: false, timeSrc: \"_start\")\n  |> keep(columns: [\"_time\", \"_value\"])\n\njoin(tables: {h: heat, p: power}, on: [\"_time\"])\n  |> map(fn: (r) => ({_time: r._time, _value: if r._value_p > 0.0 then r._value_h / r._value_p else 0.0}))\n  |> rename(columns: {_value: \"Arbeitszahl\"})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "displayName": "Arbeitszahl",
+          "decimals": 2,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "barAlignment": -1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "timeFrom": "14d",
+      "description": "Waermezaehler und Stromzaehler oben in den Variablen auswaehlen."
+    },
+    {
+      "id": 6,
+      "type": "state-timeline",
+      "title": "Schaltzustaende",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r.domain == \"binary_sensor\")\n  |> filter(fn: (r) => r.entity_id =~ /${filter}/)\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"friendly_name\", \"entity_id\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "displayName": "${__field.labels.friendly_name}",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "aus",
+                  "color": "transparent"
+                },
+                "1": {
+                  "text": "an",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Alle Werte (letzter Stand im Zeitraum)",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\")\n  |> filter(fn: (r) => r.entity_id =~ /${filter}/)\n  |> last()\n  |> group()\n  |> keep(columns: [\"friendly_name\", \"entity_id\", \"_measurement\", \"_value\", \"_time\"])\n  |> rename(columns: {friendly_name: \"Name\", _measurement: \"Einheit\", _value: \"Wert\", _time: \"Zeit\"})\n  |> sort(columns: [\"entity_id\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

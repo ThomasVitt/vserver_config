@@ -1,0 +1,9 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart WireGuard
+  ansible.builtin.service:
+    name: "wg-quick@{{ wg_interface }}"
+    state: restarted

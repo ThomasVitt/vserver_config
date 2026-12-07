@@ -1,0 +1,18 @@
+---
+pi_name: stall_pi_4
+raspi_user: pi
+
+# WireGuard
+wg_address: 10.8.0.5/24                 # Tunnel-IP des Pi
+
+# Tunnel -> Stall-LAN (Fritzbox, Kameras)
+wg_lan_forwarding: true
+wg_lan_interface: eth0
+wg_lan_network: 192.168.170.0/24
+
+# Monitoring (spaeter): auf true setzen, vault.yml anlegen,
+# MQTT-Benutzer stall_pi_4 auf dem vServer existiert bereits
+monitoring_enabled: false
+monitoring_site: stall
+monitoring_mqtt_password: "{{ vault_mqtt_password | default('') }}"
+ha_influxdb_enabled: "{{ monitoring_enabled }}"

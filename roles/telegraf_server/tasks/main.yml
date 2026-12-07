@@ -1,0 +1,28 @@
+---
+- name: Sicherstellen, dass das Telegraf-MQTT-Passwort gesetzt ist
+  ansible.builtin.assert:
+    that: telegraf_mqtt_password | length > 0
+    fail_msg: "telegraf_mqtt_password fehlt im Vault."
+  no_log: true
+
+# Repository legt die Rolle influxdb an
+- name: Telegraf installieren
+  ansible.builtin.apt:
+    name: telegraf
+    state: present
+
+- name: Telegraf-Konfiguration schreiben
+  ansible.builtin.template:
+    src: telegraf.conf.j2
+    dest: /etc/telegraf/telegraf.conf
+    owner: root
+    group: telegraf
+    mode: "0640"
+  no_log: true
+  notify: Restart telegraf
+
+- name: Telegraf aktivieren und starten
+  ansible.builtin.service:
+    name: telegraf
+    state: started
+    enabled: true

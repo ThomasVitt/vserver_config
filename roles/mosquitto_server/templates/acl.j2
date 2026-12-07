@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+{% for u in mqtt_users %}
+user {{ u.name }}
+{% for rule in u.acl %}
+topic {{ rule }}
+{% endfor %}
+
+{% endfor %}

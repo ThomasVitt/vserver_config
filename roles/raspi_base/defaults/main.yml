@@ -1,0 +1,4 @@
+---
+timezone: Europe/Berlin
+# Login-Benutzer des Pi (wird der docker-Gruppe hinzugefuegt)
+raspi_user: pi
