@@ -48,7 +48,7 @@
       (Peer des Pi) und auf die Clients wie den Mac.
   when: wg_lan_forwarding | bool
 
-- name: iptables installieren (für NAT/Forwarding ins LAN)
+- name: Paket iptables installieren (für NAT/Forwarding ins LAN)
   ansible.builtin.apt:
     name: iptables
     state: present

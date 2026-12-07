@@ -12,3 +12,15 @@ wg_address: 10.8.0.6/24                 # Tunnel-IP des Pi
 wg_lan_forwarding: false
 wg_lan_interface: eth0
 wg_lan_network: 192.168.178.0/24
+
+# Monitoring: HA -> Telegraf -> Mosquitto (Puffer) -> vServer
+monitoring_enabled: true
+monitoring_site: home
+monitoring_mqtt_password: "{{ vault_mqtt_password }}"
+ha_influxdb_enabled: true
+
+# Bosch Wärmepumpe ueber Connect-Key K 40 RF (lokale API)
+ha_custom_components:
+  - name: bosch_k40rf
+    repo: https://github.com/luc-ass/ha-bosch-k40rf
+    version: v0.1.17

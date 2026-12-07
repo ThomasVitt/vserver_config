@@ -24,6 +24,54 @@
       - /etc/localtime:/etc/localtime:ro
       - /run/dbus:/run/dbus:ro
 
+# ---------- Custom Components (ohne HACS, feste Version) ----------
+- name: Custom Components auschecken
+  ansible.builtin.git:
+    repo: "{{ item.repo }}"
+    dest: "/opt/src/{{ item.name }}"
+    version: "{{ item.version }}"
+    depth: 1
+  loop: "{{ ha_custom_components }}"
+  register: ha_cc_checkout
+
+- name: Verzeichnis custom_components anlegen
+  ansible.builtin.file:
+    path: "{{ ha_config_dir }}/custom_components"
+    state: directory
+    mode: "0755"
+  when: ha_custom_components | length > 0
+
+- name: Custom Components installieren
+  ansible.builtin.copy:
+    src: "/opt/src/{{ item.name }}/custom_components/{{ item.name }}"
+    dest: "{{ ha_config_dir }}/custom_components/"
+    remote_src: true
+    mode: preserve
+  loop: "{{ ha_custom_components }}"
+  notify: Restart Home Assistant
+
+# ---------- InfluxDB-Export (an lokalen Telegraf, siehe Rolle monitoring_client) ----------
+- name: InfluxDB-Export konfigurieren
+  when: ha_influxdb_enabled | bool
+  block:
+    - name: Warten, bis Home Assistant seine configuration.yaml angelegt hat
+      ansible.builtin.wait_for:
+        path: "{{ ha_config_dir }}/configuration.yaml"
+        timeout: 300
+
+    - name: Optionen fuer die InfluxDB-Integration schreiben
+      ansible.builtin.template:
+        src: influxdb.yaml.j2
+        dest: "{{ ha_config_dir }}/influxdb.yaml"
+        mode: "0644"
+      notify: Restart Home Assistant
+
+    - name: Datei influxdb.yaml in configuration.yaml einbinden
+      ansible.builtin.lineinfile:
+        path: "{{ ha_config_dir }}/configuration.yaml"
+        regexp: '^influxdb:'
+        line: "influxdb: !include influxdb.yaml"
+      notify: Restart Home Assistant
 
 - name: Home Assistant URL ausgeben
   ansible.builtin.debug:

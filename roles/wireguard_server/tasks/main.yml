@@ -57,6 +57,19 @@
     comment: "Allow tcp/{{ item }}"
   loop: "{{ wg_allowed_tcp_ports }}"
 
+- name: TCP-Ports nur aus dem VPN erlauben (wg0)
+  ansible.builtin.iptables:
+    chain: INPUT
+    in_interface: "{{ wg_interface }}"
+    protocol: tcp
+    destination_port: "{{ item }}"
+    ctstate: NEW
+    jump: ACCEPT
+    action: insert
+    rule_num: "1"
+    comment: "Allow tcp/{{ item }} from VPN"
+  loop: "{{ wg_vpn_only_tcp_ports }}"
+
 - name: WireGuard-UDP-Port erlauben
   ansible.builtin.iptables:
     chain: INPUT
@@ -145,4 +158,3 @@
 - name: Public Key des Servers anzeigen
   ansible.builtin.debug:
     msg: "Server Public Key: {{ wg_public_key.stdout }}  |  Endpoint: {{ ansible_host | default(inventory_hostname) }}:{{ wg_port }}"
-

@@ -1,0 +1,28 @@
+# {{ ansible_managed }}
+# MQTT (gepufferte Daten der Pis, Line Protocol mit Original-Zeitstempeln) -> InfluxDB
+[agent]
+  interval = "10s"
+  flush_interval = "10s"
+  metric_batch_size = 5000
+  metric_buffer_limit = {{ telegraf_metric_buffer_limit }}
+  omit_hostname = true
+
+[[inputs.mqtt_consumer]]
+  servers = ["{{ telegraf_mqtt_server }}"]
+  topics = {{ telegraf_mqtt_topics | to_json }}
+  qos = 1
+  # Broker haelt Nachrichten vor, solange Telegraf nicht laeuft
+  persistent_session = true
+  client_id = "telegraf-vserver"
+  username = "{{ telegraf_mqtt_user }}"
+  password = "{{ telegraf_mqtt_password }}"
+  keepalive = "30s"
+  topic_tag = ""
+  max_undelivered_messages = 100
+  data_format = "influx"
+
+[[outputs.influxdb_v2]]
+  urls = ["{{ influxdb_url }}"]
+  token = "{{ influxdb_admin_token }}"
+  organization = "{{ influxdb_org }}"
+  bucket = "{{ influxdb_bucket }}"

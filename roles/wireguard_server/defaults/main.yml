@@ -7,5 +7,7 @@ wg_subnet: 10.8.0.0/24
 wg_external_interface: ""
 # TCP-Ports, die in iptables erlaubt werden (SSH, HTTP, HTTPS)
 wg_allowed_tcp_ports: [22, 80, 443]
+# TCP-Ports, die nur aus dem VPN (Interface wg0) erlaubt werden, z. B. MQTT, Grafana
+wg_vpn_only_tcp_ports: []
 # Peers kommen aus inventories/vserver/group_vars/vserver/peers.yml (nicht im Repo)
 wg_peers: []

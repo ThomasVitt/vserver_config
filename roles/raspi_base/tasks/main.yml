@@ -25,6 +25,7 @@
       - dbus
       - rfkill
       - python3-docker
+      - git
     state: present
 
 # ---------- Docker ----------
@@ -80,4 +81,3 @@
   loop:
     - dbus
     - bluetooth
-

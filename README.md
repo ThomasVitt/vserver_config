@@ -1,7 +1,7 @@
 # vserver_config
 
-Ansible fuer den vServer (WireGuard-Server) und die Raspberry Pis
-(Home Assistant in Docker + WireGuard-Client zum vServer).
+Ansible fuer den vServer (WireGuard-Server, Monitoring) und die Raspberry Pis
+(Home Assistant in Docker, WireGuard-Client zum vServer, Export der Messwerte).
 
 | Host        | Inventory                 | Playbook      | Ausfuehrung        | Tunnel-IP | LAN hinter dem Host            |
 |-------------|---------------------------|---------------|--------------------|-----------|--------------------------------|
@@ -13,21 +13,38 @@ Ansible fuer den vServer (WireGuard-Server) und die Raspberry Pis
 ## Struktur
 
 ```
-ansible.cfg
+ansible.cfg                 # fragt vor jedem Lauf das Vault-Passwort ab
 requirements.yml
-vserver.yml                 # Rolle wireguard_server
-raspi.yml                   # Rollen raspi_base, homeassistant, wireguard_client (connection: local)
+vserver.yml                 # wireguard_server, mosquitto_server, influxdb, telegraf_server, grafana
+raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
 inventories/
-  vserver/                  # hosts.yml, group_vars/vserver/peers.yml(.example), peers.yml gitignored
-  stall_pi_4/               # hosts.yml (localhost), group_vars/raspi.yml
-  home_pi_5/                # hosts.yml (localhost), group_vars/raspi.yml
+  vserver/                  # hosts.yml, group_vars/vserver/{main.yml, vault.yml, peers.yml}
+  stall_pi_4/               # hosts.yml (localhost), group_vars/raspi/{main.yml, vault.yml}
+  home_pi_5/                # hosts.yml (localhost), group_vars/raspi/{main.yml, vault.yml}
 roles/
-  wireguard_server/  raspi_base/  homeassistant/  wireguard_client/
 clients/macbook.conf.example
 ```
 
-Gemeinsame Werte stehen in `roles/*/defaults/main.yml`, alles Pi-spezifische
-(Tunnel-IP, LAN, Benutzer) in `inventories/<pi>/group_vars/raspi.yml`.
+Gemeinsame Werte stehen in `roles/*/defaults/main.yml`, alles Host-spezifische in
+`inventories/<host>/group_vars/.../main.yml`, alle Zugangsdaten in `vault.yml`
+(Ansible Vault, verschluesselt, wird committet). `peers.yml` (WireGuard Public Keys)
+ist gitignored.
+
+## Zugangsdaten (Ansible Vault)
+
+`ansible.cfg` setzt `ask_vault_pass = True`: jedes `ansible-playbook` fragt zuerst
+nach dem Vault-Passwort. Ein gemeinsames Passwort fuer alle Vault-Dateien verwenden.
+Vorlagen liegen jeweils daneben als `vault.yml.example`.
+
+```bash
+ansible-vault create inventories/vserver/group_vars/vserver/vault.yml
+ansible-vault create inventories/home_pi_5/group_vars/raspi/vault.yml
+ansible-vault edit   inventories/vserver/group_vars/vserver/vault.yml
+```
+
+Zufallswerte z. B. mit `openssl rand -hex 32`. `vault_mqtt_password` eines Pi muss
+gleich `vault_mqtt_password_<pi>` im Vault des vServers sein. Der Pi bekommt nur
+sein eigenes MQTT-Passwort, keine Server-Zugangsdaten.
 
 ## Raspberry Pi (lokal)
 
@@ -39,10 +56,9 @@ ansible-galaxy collection install -r requirements.yml
 ansible-playbook -i inventories/stall_pi_4 raspi.yml --ask-become-pass   # bzw. inventories/home_pi_5
 ```
 
-Nur einzelne Teile: `--tags system`, `--tags homeassistant`, `--tags wireguard`.
-
-Das Playbook gibt am Ende den Public Key des Pi und die passenden `allowed_ips`
-fuer den vServer aus. Home Assistant: `http://<pi-ip>:8123`.
+Nur einzelne Teile: `--tags system`, `--tags wireguard`, `--tags monitoring`,
+`--tags homeassistant`. Das Playbook gibt am Ende den Public Key des Pi und die
+passenden `allowed_ips` fuer den vServer aus. Home Assistant: `http://<pi-ip>:8123`.
 
 ## vServer (per SSH)
 
@@ -54,10 +70,57 @@ ansible-playbook -i inventories/vserver vserver.yml
 
 Das Playbook bricht ab, wenn `wg_peers` leer ist (sonst wuerden alle Peers entfernt).
 
+## Monitoring (Waermepumpe -> Grafana)
+
+```
+home_pi_5                                                     vServer
+ Bosch K 40 RF --lokale API--> Home Assistant (bosch_k40rf)
+   -> HA-InfluxDB-Integration -> Telegraf (127.0.0.1:8086)
+   -> Mosquitto (127.0.0.1, puffert)  ==Bridge ueber wg0==>  Mosquitto (10.8.0.1:1883)
+                                                              -> Telegraf -> InfluxDB 2 (127.0.0.1)
+                                                              -> Grafana (http://10.8.0.1:3000)
+```
+
+- Messwerte werden als Line Protocol mit ihren Original-Zeitstempeln uebertragen.
+- Faellt der Tunnel aus, haelt der Mosquitto auf dem Pi die Nachrichten
+  (persistente Bridge-Session, auf Disk gesichert) und liefert sie nach
+  (`monitoring_max_queued_messages`, Standard 100000 ~ 11 Tage).
+- Auf dem vServer bestaetigt Telegraf eine Nachricht erst, wenn InfluxDB sie
+  gespeichert hat; bis dahin haelt sie der Broker.
+- Jeder Pi schreibt nur in seinen Prefix (`home/...`, `stall/...`), in InfluxDB
+  als Tag `site`. MQTT (1883) und Grafana (3000) sind nur aus dem VPN erreichbar.
+- Grafana-Dashboard "Waermepumpe - Tag" (Ordner Ansible): Temperaturen,
+  Leistung, Energie pro Tag, Tages-Arbeitszahl, Schaltzustaende, Tabelle aller Werte.
+
+### Erstinbetriebnahme home_pi_5
+
+1. Vaults anlegen (siehe oben), dann `vserver.yml` ausfuehren (legt MQTT-Benutzer,
+   InfluxDB, Grafana an).
+2. Auf home_pi_5 `raspi.yml` ausfuehren (installiert `bosch_k40rf`, Telegraf,
+   Mosquitto, bindet `influxdb.yaml` in die HA-Konfiguration ein).
+3. In Home Assistant einmalig von Hand:
+   - **Bosch K 40 RF** hinzufuegen: IP des Gateways, "Pair with the device password",
+     Login/Passwort vom Aufkleber, dann WLAN- und Funk-Taste am Gateway kurz
+     gleichzeitig druecken. Gateway-Firmware muss >= 15.00.01 sein.
+   - Die gewuenschten **Diagnosesignale** der Integration aktivieren (sind standardmaessig aus).
+   - **InfluxDB** hinzufuegen: Version 2, Host `127.0.0.1`, Port `8086`, SSL aus,
+     Token/Organisation/Bucket beliebig (z. B. `local`/`local`/`homeassistant`) –
+     das ist nur der lokale Telegraf.
+4. Grafana ueber den VPN oeffnen: `http://10.8.0.1:3000`, im Dashboard Waerme- und
+   Stromzaehler fuer die Arbeitszahl auswaehlen.
+
+### stall_pi_4 spaeter anbinden
+
+`monitoring_enabled: true` in `inventories/stall_pi_4/group_vars/raspi/main.yml`,
+`vault.yml` fuer stall_pi_4 anlegen, `raspi.yml` dort ausfuehren, InfluxDB-Integration
+in HA wie oben einrichten. Der MQTT-Benutzer `stall_pi_4` existiert auf dem vServer bereits.
+
 ## Neuen Pi hinzufuegen
 
-1. `inventories/stall_pi_4` nach `inventories/<name>` kopieren, `pi_name`, `wg_address` und LAN anpassen.
+1. `inventories/stall_pi_4` nach `inventories/<name>` kopieren, `pi_name`, `wg_address`,
+   LAN und `monitoring_site` anpassen, `vault.yml` anlegen.
 2. Auf dem Pi `raspi.yml` mit dem neuen Inventory ausfuehren.
-3. Public Key als Peer in `peers.yml` eintragen und `vserver.yml` ausfuehren.
+3. Public Key als Peer in `peers.yml` eintragen, MQTT-Benutzer in
+   `inventories/vserver/group_vars/vserver/main.yml` + Vault ergaenzen, `vserver.yml` ausfuehren.
 
-Private Schluessel nie ins Repo committen.
+Private Schluessel und unverschluesselte Zugangsdaten nie ins Repo committen.

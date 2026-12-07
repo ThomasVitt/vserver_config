@@ -1,0 +1,75 @@
+---
+- name: Sicherstellen, dass Standort und MQTT-Passwort gesetzt sind
+  ansible.builtin.assert:
+    that:
+      - monitoring_site | length > 0
+      - monitoring_mqtt_password | length > 0
+    fail_msg: "monitoring_site oder monitoring_mqtt_password fehlt (Vault: inventories/<pi>/group_vars/raspi/vault.yml)."
+  no_log: true
+
+- name: Verzeichnisse anlegen (UID 1883 = mosquitto im Container)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ monitoring_base_dir }}", owner: "0", mode: "0755" }
+    - { path: "{{ monitoring_base_dir }}/mosquitto/config", owner: "1883", mode: "0700" }
+    - { path: "{{ monitoring_base_dir }}/mosquitto/data", owner: "1883", mode: "0700" }
+    - { path: "{{ monitoring_base_dir }}/telegraf", owner: "0", mode: "0755" }
+
+- name: Mosquitto-Konfiguration (mit Bridge) schreiben
+  ansible.builtin.template:
+    src: mosquitto.conf.j2
+    dest: "{{ monitoring_base_dir }}/mosquitto/config/mosquitto.conf"
+    owner: "1883"
+    group: "1883"
+    mode: "0600"
+  no_log: true
+  register: monitoring_mosquitto_conf
+
+- name: Telegraf-Konfiguration schreiben
+  ansible.builtin.template:
+    src: telegraf.conf.j2
+    dest: "{{ monitoring_base_dir }}/telegraf/telegraf.conf"
+    mode: "0644"
+  register: monitoring_telegraf_conf
+
+- name: Mosquitto-Container starten
+  community.docker.docker_container:
+    name: mosquitto
+    image: "{{ monitoring_mosquitto_image }}"
+    pull: true
+    state: started
+    restart_policy: unless-stopped
+    network_mode: host
+    volumes:
+      - "{{ monitoring_base_dir }}/mosquitto/config:/mosquitto/config"
+      - "{{ monitoring_base_dir }}/mosquitto/data:/mosquitto/data"
+  register: monitoring_mosquitto_container
+
+- name: Telegraf-Container starten
+  community.docker.docker_container:
+    name: telegraf
+    image: "{{ monitoring_telegraf_image }}"
+    pull: true
+    state: started
+    restart_policy: unless-stopped
+    network_mode: host
+    volumes:
+      - "{{ monitoring_base_dir }}/telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro"
+  register: monitoring_telegraf_container
+
+# Neustart nur, wenn sich die Konfiguration geaendert hat und der Container
+# nicht ohnehin gerade neu erstellt wurde
+- name: Mosquitto nach Konfigurationsaenderung neu starten
+  ansible.builtin.command: docker restart mosquitto
+  when: monitoring_mosquitto_conf is changed and monitoring_mosquitto_container is not changed
+  changed_when: true
+
+- name: Telegraf nach Konfigurationsaenderung neu starten
+  ansible.builtin.command: docker restart telegraf
+  when: monitoring_telegraf_conf is changed and monitoring_telegraf_container is not changed
+  changed_when: true

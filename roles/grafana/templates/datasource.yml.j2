@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+apiVersion: 1
+datasources:
+  - name: InfluxDB
+    uid: influxdb
+    type: influxdb
+    access: proxy
+    url: {{ influxdb_url }}
+    isDefault: true
+    editable: false
+    jsonData:
+      version: Flux
+      organization: {{ influxdb_org }}
+      defaultBucket: {{ influxdb_bucket }}
+    secureJsonData:
+      token: {{ influxdb_admin_token }}

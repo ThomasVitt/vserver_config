@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+# Nimmt die Schreibzugriffe der HA-InfluxDB-Integration an und gibt sie
+# (Line Protocol mit Original-Zeitstempeln) an den lokalen Mosquitto weiter.
+[agent]
+  interval = "10s"
+  flush_interval = "10s"
+  metric_batch_size = 1000
+  metric_buffer_limit = 100000
+  omit_hostname = true
+
+[global_tags]
+  site = "{{ monitoring_site }}"
+
+[[inputs.influxdb_v2_listener]]
+  service_address = "{{ monitoring_telegraf_listen }}"
+
+[[outputs.mqtt]]
+  servers = ["tcp://127.0.0.1:1883"]
+  topic = "influx/ha"
+  qos = 1
+  layout = "batch"
+  keep_alive = 30
+  client_id = "telegraf-{{ pi_name }}"
+  data_format = "influx"

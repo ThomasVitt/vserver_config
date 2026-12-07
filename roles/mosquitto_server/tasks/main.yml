@@ -1,0 +1,92 @@
+---
+- name: Sicherstellen, dass MQTT-Benutzer und Passwoerter definiert sind
+  ansible.builtin.assert:
+    that:
+      - mqtt_users | length > 0
+      - mqtt_users | map(attribute='password') | select('string') | select('ne', '') | list | length == mqtt_users | length
+    fail_msg: "mqtt_users oder deren Passwoerter fehlen (Vault: inventories/vserver/group_vars/vserver/vault.yml)."
+  no_log: true
+
+- name: Mosquitto installieren
+  ansible.builtin.apt:
+    name:
+      - mosquitto
+      - mosquitto-clients
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Listener auf 10.8.0.1 braucht ein laufendes wg0
+- name: Systemd-Drop-in - Mosquitto erst nach WireGuard starten
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/mosquitto.service.d/override.conf
+    mode: "0644"
+    content: |
+      [Unit]
+      Wants=wg-quick@wg0.service
+      After=wg-quick@wg0.service
+
+      [Service]
+      Restart=on-failure
+      RestartSec=10
+  notify:
+    - Reload systemd
+    - Restart mosquitto
+
+- name: Mosquitto-Konfiguration schreiben
+  ansible.builtin.template:
+    src: vserver.conf.j2
+    dest: /etc/mosquitto/conf.d/vserver.conf
+    mode: "0644"
+  notify: Restart mosquitto
+
+- name: ACL schreiben
+  ansible.builtin.template:
+    src: acl.j2
+    dest: /etc/mosquitto/acl
+    owner: mosquitto
+    group: mosquitto
+    mode: "0600"
+  notify: Restart mosquitto
+
+# Hashes haben ein zufaelliges Salt -> Passwortdatei nur neu erzeugen,
+# wenn sich Benutzer/Passwoerter geaendert haben (Marker = Hash, kein Klartext)
+- name: Marker fuer MQTT-Zugangsdaten schreiben
+  ansible.builtin.copy:
+    dest: /etc/mosquitto/passwd.sha256
+    content: "{{ mqtt_users | map(attribute='name') | zip(mqtt_users | map(attribute='password')) | list | to_json | hash('sha256') }}\n"
+    mode: "0600"
+  register: mqtt_passwd_marker
+  no_log: true
+
+- name: Pruefen, ob die Passwortdatei existiert
+  ansible.builtin.stat:
+    path: /etc/mosquitto/passwd
+  register: mqtt_passwd_file
+
+- name: Passwortdatei neu erzeugen
+  when: mqtt_passwd_marker is changed or not mqtt_passwd_file.stat.exists
+  no_log: true
+  notify: Restart mosquitto
+  block:
+    - name: Leere Passwortdatei anlegen
+      ansible.builtin.copy:
+        dest: /etc/mosquitto/passwd
+        content: ""
+        owner: mosquitto
+        group: mosquitto
+        mode: "0600"
+        force: true
+
+    - name: Benutzer eintragen
+      ansible.builtin.command:
+        argv: [mosquitto_passwd, -b, /etc/mosquitto/passwd, "{{ item.name }}", "{{ item.password }}"]
+      loop: "{{ mqtt_users }}"
+      changed_when: true
+
+- name: Mosquitto aktivieren und starten
+  ansible.builtin.systemd:
+    name: mosquitto
+    state: started
+    enabled: true
+    daemon_reload: true
