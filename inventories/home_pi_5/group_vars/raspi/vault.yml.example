@@ -1,4 +1,0 @@
-# Vorlage fuer vault.yml (verschluesselt). Anlegen mit:
-#   ansible-vault create inventories/home_pi_5/group_vars/raspi/vault.yml
-# Wert = vault_mqtt_password_home_pi_5 im Vault des vServers
-vault_mqtt_password: "<zufall>"
