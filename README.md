@@ -118,6 +118,14 @@ home_pi_5                                                     vServer
 4. Grafana ueber den VPN oeffnen: `http://10.8.0.1:3000`, im Dashboard Waerme- und
    Stromzaehler fuer die Arbeitszahl auswaehlen.
 
+### access token vom K40RF holen
+
+```bash
+curl -vk -X POST "https://192.168.178.68:9442/auth/token" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=password&username=username&password=PasswortOhneBindestriche&client_name=heimnetz"
+```
+
 ### stall_pi_4 spaeter anbinden
 
 `monitoring_enabled: true` in `inventories/stall_pi_4/group_vars/raspi/main.yml`,
