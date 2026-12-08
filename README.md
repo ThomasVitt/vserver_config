@@ -98,8 +98,17 @@ home_pi_5                                                     vServer
   gespeichert hat; bis dahin haelt sie der Broker.
 - Jeder Pi schreibt nur in seinen Prefix (`home/...`, `stall/...`), in InfluxDB
   als Tag `site`. MQTT (1883) und Grafana (3000) sind nur aus dem VPN erreichbar.
-- Grafana-Dashboard "Waermepumpe - Tag" (Ordner Ansible): Temperaturen,
-  Leistung, Energie pro Tag, Tages-Arbeitszahl, Schaltzustaende, Tabelle aller Werte.
+- Grafana-Dashboards (Ordner Ansible):
+  - "Waermepumpe - Strom": Strom pro Tag und pro Stunde nach Verwendung
+    (Heizen/Warmwasser x Verdichter/Heizstab), elektrische Leistung,
+    Aussentemperatur, Arbeitszahl pro Tag, Kennzahlen fuer den Zeitraum.
+    Filtert auf die Endungen der `entity_id`s der Integration bosch_k40rf.
+  - "Waermepumpe - Tag": alle Werte (Temperaturen, Leistung, Energie, Schaltzustaende,
+    Tabelle) fuer die Fehlersuche.
+  - Die JSON-Dateien in `roles/grafana/files/dashboards/` werden von den Skripten in
+    `tools/dashboards/` erzeugt: `python3 tools/dashboards/waermepumpe_strom.py
+    roles/grafana/files/dashboards/waermepumpe-strom.json`. Aenderungen in der
+    Grafana-Oberflaeche werden nicht gespeichert (provisioniert).
 
 ### Erstinbetriebnahme home_pi_5
 

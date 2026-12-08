@@ -254,7 +254,7 @@
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 80,
-            "barAlignment": -1
+            "barAlignment": 1
           }
         },
         "overrides": []
@@ -310,7 +310,7 @@
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 80,
-            "barAlignment": -1
+            "barAlignment": 1
           }
         },
         "overrides": []
