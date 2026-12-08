@@ -4,6 +4,8 @@
 - name: vServer einrichten
   hosts: vserver
   become: true
+  # Handler (z. B. WireGuard-Neustart) auch ausfuehren, wenn spaeter ein Task fehlschlaegt
+  force_handlers: true
   roles:
     - role: wireguard_server
       tags: [wireguard]
