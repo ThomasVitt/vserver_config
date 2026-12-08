@@ -5,7 +5,7 @@ Ansible fuer den vServer (WireGuard-Server, Monitoring) und die Raspberry Pis
 
 | Host        | Inventory                 | Playbook      | Ausfuehrung        | Tunnel-IP | LAN hinter dem Host            |
 |-------------|---------------------------|---------------|--------------------|-----------|--------------------------------|
-| vServer     | `inventories/vserver`     | `vserver.yml` | per SSH            | 10.8.0.1  | –                              |
+| vServer     | `inventories/vserver`     | `vserver.yml` | lokal (root)       | 10.8.0.1  | –                              |
 | MacBook     | –                         | –             | `clients/macbook.conf.example` | 10.8.0.2 | –                   |
 | stall_pi_4  | `inventories/stall_pi_4`  | `raspi.yml`   | lokal auf dem Pi   | 10.8.0.5  | 192.168.170.0/24 (weitergeleitet) |
 | home_pi_5   | `inventories/home_pi_5`   | `raspi.yml`   | lokal auf dem Pi   | 10.8.0.6  | 192.168.178.0/24 (nicht weitergeleitet) |
