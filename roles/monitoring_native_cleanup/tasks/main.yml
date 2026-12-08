@@ -3,17 +3,18 @@
   ansible.builtin.package_facts:
     manager: apt
 
+- name: Vorhandene systemd-Dienste ermitteln
+  ansible.builtin.service_facts:
+
+# Nur Dienste, deren Unit noch existiert (nach einem abgebrochenen Lauf kann sie fehlen)
 - name: Native Dienste stoppen und deaktivieren
   ansible.builtin.systemd:
-    name: "{{ item.service }}"
+    name: "{{ item }}"
     state: stopped
     enabled: false
-  loop:
-    - { pkg: mosquitto, service: mosquitto }
-    - { pkg: telegraf, service: telegraf }
-    - { pkg: grafana, service: grafana-server }
-    - { pkg: influxdb2, service: influxdb }
-  when: item.pkg in ansible_facts.packages
+  loop: [mosquitto, telegraf, grafana-server, influxdb]
+  when: (item ~ '.service') in ansible_facts.services
+        and ansible_facts.services[item ~ '.service'].status | default('') != 'not-found'
 
 # Bestehende Daten in den Container uebernehmen (nur, solange dort noch nichts liegt)
 - name: Pruefen, ob native InfluxDB-Daten vorhanden sind
@@ -42,10 +43,48 @@
         argv: [cp, -a, "{{ monitoring_native_cleanup_influxdb_src }}/.", "{{ monitoring_native_cleanup_influxdb_dest }}/"]
       changed_when: true
 
+# Das postrm-Skript von influxdb2 ruft "systemctl disable influxdb" auf, nachdem
+# dpkg die Unit-Datei schon geloescht hat, und bricht dann ab. Eine voruebergehende
+# Platzhalter-Unit laesst das Skript durchlaufen.
+- name: Pruefen, ob das postrm-Skript von influxdb2 noch existiert
+  ansible.builtin.stat:
+    path: /var/lib/dpkg/info/influxdb2.postrm
+  register: monitoring_native_cleanup_influx_postrm
+
+- name: Platzhalter-Unit fuer influxdb anlegen
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/influxdb.service
+    mode: "0644"
+    content: |
+      # Voruebergehend, nur fuer das Entfernen von influxdb2 (monitoring_native_cleanup)
+      [Unit]
+      Description=Platzhalter
+      [Service]
+      ExecStart=/bin/true
+      [Install]
+      WantedBy=multi-user.target
+  when: monitoring_native_cleanup_influx_postrm.stat.exists
+
+- name: Systemd neu laden (Platzhalter-Unit)
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: monitoring_native_cleanup_influx_postrm.stat.exists
+
 - name: Native Pakete entfernen
   ansible.builtin.apt:
     name: [mosquitto, telegraf, grafana, influxdb2, influxdb2-cli]
     state: absent
+
+- name: Platzhalter-Unit fuer influxdb wieder entfernen
+  ansible.builtin.file:
+    path: /etc/systemd/system/influxdb.service
+    state: absent
+  register: monitoring_native_cleanup_placeholder
+
+- name: Systemd neu laden (Platzhalter entfernt)
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: monitoring_native_cleanup_placeholder is changed
 
 - name: Alte Paketquellen entfernen
   ansible.builtin.deb822_repository:
