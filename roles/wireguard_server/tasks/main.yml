@@ -4,8 +4,7 @@
     that:
       - wg_peers | length > 0
     fail_msg: >-
-      wg_peers ist leer. inventories/vserver/group_vars/vserver/peers.yml.example nach
-      inventories/vserver/group_vars/vserver/peers.yml kopieren und ausfuellen.
+      wg_peers ist leer. Peers in inventories/vserver/group_vars/vserver/main.yml eintragen.
 
 - name: WireGuard installieren
   ansible.builtin.apt:

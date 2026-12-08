@@ -33,7 +33,8 @@ wg_peers:
     allowed_ips: 10.8.0.3/32
   - name: stall_pi_4
     public_key: "X+51/P//phhwE9OqEwbZWAAi/C+ag98KBeRNrTOw5WU="
-    allowed_ips: 10.8.0.5/32
+    # Stall-LAN hinter dem Pi (wg_lan_forwarding auf stall_pi_4)
+    allowed_ips: 10.8.0.5/32, 192.168.170.0/24
   - name: home_pi_5
     public_key: "BC8NVAyjcgqkdevjanWbf3ORgcuXBeoMNXhWBSM3iig="
     allowed_ips: 10.8.0.6/32

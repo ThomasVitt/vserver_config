@@ -1,10 +1,12 @@
 ---
-# vServer (Ubuntu 24.04), per SSH:
+# vServer (Ubuntu 24.04), lokal auf dem vServer als root:
 #   ansible-playbook -i inventories/vserver vserver.yml
 # Monitoring-Dienste laufen als Docker-Container (network_mode: host), Daten unter /opt/monitoring
 - name: vServer einrichten
   hosts: vserver
   connection: local
+  # Handler (z. B. WireGuard-Neustart) auch ausfuehren, wenn spaeter ein Task fehlschlaegt
+  force_handlers: true
   roles:
     - role: wireguard_server
       tags: [wireguard]

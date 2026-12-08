@@ -9,5 +9,5 @@ wg_external_interface: ""
 wg_allowed_tcp_ports: [22, 80, 443]
 # TCP-Ports, die nur aus dem VPN (Interface wg0) erlaubt werden, z. B. MQTT, Grafana
 wg_vpn_only_tcp_ports: []
-# Peers kommen aus inventories/vserver/group_vars/vserver/peers.yml (nicht im Repo)
+# Peers kommen aus inventories/vserver/group_vars/vserver/main.yml
 wg_peers: []
