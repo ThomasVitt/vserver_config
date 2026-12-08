@@ -4,9 +4,7 @@
 # Monitoring-Dienste laufen als Docker-Container (network_mode: host), Daten unter /opt/monitoring
 - name: vServer einrichten
   hosts: vserver
-  become: true
-  # Handler (z. B. WireGuard-Neustart) auch ausfuehren, wenn spaeter ein Task fehlschlaegt
-  force_handlers: true
+  connection: local
   roles:
     - role: wireguard_server
       tags: [wireguard]
