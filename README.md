@@ -15,7 +15,8 @@ Ansible fuer den vServer (WireGuard-Server, Monitoring) und die Raspberry Pis
 ```
 ansible.cfg                 # fragt vor jedem Lauf das Vault-Passwort ab
 requirements.yml
-vserver.yml                 # wireguard_server, mosquitto_server, influxdb, telegraf_server, grafana
+vserver.yml                 # wireguard_server, docker_host, monitoring_native_cleanup,
+                            # mosquitto_server, influxdb, telegraf_server, grafana
 raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
 inventories/
   vserver/                  # hosts.yml, group_vars/vserver/{main.yml, vault.yml, peers.yml}
@@ -81,6 +82,14 @@ home_pi_5                                                     vServer
                                                               -> Grafana (http://10.8.0.1:3000)
 ```
 
+- Auf dem vServer laufen Mosquitto, InfluxDB, Telegraf und Grafana als
+  Docker-Container mit `network_mode: host` (Daten unter `/opt/monitoring/<dienst>`).
+  Docker legt so keine eigenen Portfreigaben an; die Dienste lauschen nur auf
+  127.0.0.1 bzw. 10.8.0.1, Docker startet erst nach `wg-quick@wg0`.
+- `monitoring_native_cleanup` entfernt eine fruehere native Installation
+  (Pakete, Paketquellen, Drop-ins) und uebernimmt einmalig die InfluxDB-Daten aus
+  `/var/lib/influxdb`. Alte Daten/Konfiguration unter `/var/lib/...` und `/etc/...`
+  bleiben als Sicherung liegen und koennen spaeter von Hand geloescht werden.
 - Messwerte werden als Line Protocol mit ihren Original-Zeitstempeln uebertragen.
 - Faellt der Tunnel aus, haelt der Mosquitto auf dem Pi die Nachrichten
   (persistente Bridge-Session, auf Disk gesichert) und liefert sie nach

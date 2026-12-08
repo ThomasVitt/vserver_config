@@ -1,0 +1,5 @@
+---
+# Umstieg von nativen Paketen auf Container: alte Dienste stoppen und Pakete
+# entfernen (nicht purge: /etc/... und /var/lib/... bleiben als Sicherung liegen).
+monitoring_native_cleanup_influxdb_src: /var/lib/influxdb
+monitoring_native_cleanup_influxdb_dest: /opt/monitoring/influxdb/data

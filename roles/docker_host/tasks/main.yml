@@ -1,0 +1,45 @@
+---
+- name: Paket python3-debian fuer deb822-Repositories installieren
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Docker-Repository hinzufuegen
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: "https://download.docker.com/linux/{{ ansible_distribution | lower }}"
+    suites: "{{ ansible_distribution_release }}"
+    components: stable
+    signed_by: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
+  register: docker_host_repo
+
+- name: Docker installieren
+  ansible.builtin.apt:
+    name: "{{ docker_host_packages }}"
+    state: present
+    update_cache: "{{ docker_host_repo is changed }}"
+
+- name: Systemd-Drop-in-Verzeichnis fuer docker anlegen
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: "0755"
+
+- name: Systemd-Drop-in - Docker erst nach WireGuard starten
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker.service.d/after-wireguard.conf
+    mode: "0644"
+    content: |
+      [Unit]
+      Wants={{ docker_host_after_units | join(' ') }}
+      After={{ docker_host_after_units | join(' ') }}
+  notify: Reload systemd
+
+- name: Docker aktivieren und starten
+  ansible.builtin.systemd:
+    name: docker
+    state: started
+    enabled: true

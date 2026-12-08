@@ -5,106 +5,91 @@
     fail_msg: "grafana_admin_password (>= 8 Zeichen) fehlt im Vault."
   no_log: true
 
-- name: Grafana-Repository hinzufuegen
-  ansible.builtin.deb822_repository:
-    name: grafana
-    types: deb
-    uris: https://apt.grafana.com
-    suites: stable
-    components: main
-    signed_by: https://apt.grafana.com/gpg.key
-  register: grafana_repo
-
-- name: Grafana installieren
-  ansible.builtin.apt:
-    name: grafana
-    state: present
-    update_cache: "{{ grafana_repo is changed }}"
-
-- name: Grafana konfigurieren
-  community.general.ini_file:
-    path: /etc/grafana/grafana.ini
-    section: "{{ item.section }}"
-    option: "{{ item.option }}"
-    value: "{{ item.value }}"
-    mode: "0640"
-    owner: root
-    group: grafana
-  loop:
-    - { section: server, option: http_addr, value: "{{ grafana_http_addr }}" }
-    - { section: server, option: http_port, value: "{{ grafana_http_port }}" }
-    - { section: security, option: admin_user, value: "{{ grafana_admin_user }}" }
-    - { section: security, option: disable_gravatar, value: "true" }
-    - { section: users, option: allow_sign_up, value: "false" }
-    - { section: users, option: default_timezone, value: "{{ grafana_timezone }}" }
-    - { section: analytics, option: reporting_enabled, value: "false" }
-    - { section: analytics, option: check_for_updates, value: "false" }
-    - { section: analytics, option: check_for_plugin_updates, value: "false" }
-  notify: Restart grafana
-
-- name: Systemd-Drop-in-Verzeichnis fuer grafana-server anlegen
+- name: Verzeichnisse anlegen
   ansible.builtin.file:
-    path: /etc/systemd/system/grafana-server.service.d
+    path: "{{ item.path }}"
     state: directory
-    mode: "0755"
+    owner: "{{ item.owner }}"
+    group: "{{ grafana_uid }}"
+    mode: "0750"
+  loop:
+    - { path: "{{ grafana_dir }}", owner: "0" }
+    - { path: "{{ grafana_dir }}/data", owner: "{{ grafana_uid }}" }
+    - { path: "{{ grafana_dir }}/provisioning", owner: "0" }
+    - { path: "{{ grafana_dir }}/provisioning/datasources", owner: "0" }
+    - { path: "{{ grafana_dir }}/provisioning/dashboards", owner: "0" }
+    - { path: "{{ grafana_dir }}/dashboards", owner: "0" }
 
-- name: Systemd-Drop-in - Grafana erst nach WireGuard starten (lauscht auf 10.8.0.1)
+- name: Admin-Passwort als Datei ablegen (wird beim ersten Start uebernommen)
   ansible.builtin.copy:
-    dest: /etc/systemd/system/grafana-server.service.d/override.conf
-    mode: "0644"
-    content: |
-      [Unit]
-      Wants=wg-quick@wg0.service
-      After=wg-quick@wg0.service
-  notify:
-    - Reload systemd
-    - Restart grafana
+    dest: "{{ grafana_dir }}/admin_password"
+    content: "{{ grafana_admin_password }}"
+    owner: root
+    group: "{{ grafana_uid }}"
+    mode: "0640"
+  no_log: true
 
 - name: Datenquelle InfluxDB provisionieren
   ansible.builtin.template:
     src: datasource.yml.j2
-    dest: /etc/grafana/provisioning/datasources/influxdb.yml
+    dest: "{{ grafana_dir }}/provisioning/datasources/influxdb.yml"
     owner: root
-    group: grafana
+    group: "{{ grafana_uid }}"
     mode: "0640"
   no_log: true
-  notify: Restart grafana
+  register: grafana_datasource
 
 - name: Dashboard-Provider provisionieren
   ansible.builtin.template:
     src: dashboards.yml.j2
-    dest: /etc/grafana/provisioning/dashboards/vserver_config.yml
+    dest: "{{ grafana_dir }}/provisioning/dashboards/vserver_config.yml"
     owner: root
-    group: grafana
+    group: "{{ grafana_uid }}"
     mode: "0640"
-  notify: Restart grafana
+  register: grafana_provider
 
-- name: Dashboard-Verzeichnis anlegen
-  ansible.builtin.file:
-    path: /var/lib/grafana/dashboards
-    state: directory
-    owner: root
-    group: grafana
-    mode: "0755"
-
+# Aenderungen an Dashboards liest Grafana selbst ein (kein Neustart noetig)
 - name: Dashboards kopieren
   ansible.builtin.copy:
     src: "{{ item }}"
-    dest: /var/lib/grafana/dashboards/
+    dest: "{{ grafana_dir }}/dashboards/"
     owner: root
-    group: grafana
-    mode: "0644"
+    group: "{{ grafana_uid }}"
+    mode: "0640"
   with_fileglob: "dashboards/*.json"
 
-- name: Grafana aktivieren und starten
-  ansible.builtin.systemd:
-    name: grafana-server
+- name: Grafana-Container starten (lauscht nur auf {{ grafana_http_addr }})
+  community.docker.docker_container:
+    name: grafana
+    image: "{{ grafana_image }}"
+    pull: true
     state: started
-    enabled: true
-    daemon_reload: true
+    restart_policy: unless-stopped
+    network_mode: host
+    env:
+      GF_SERVER_HTTP_ADDR: "{{ grafana_http_addr }}"
+      GF_SERVER_HTTP_PORT: "{{ grafana_http_port | string }}"
+      GF_SECURITY_ADMIN_USER: "{{ grafana_admin_user }}"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_DEFAULT_TIMEZONE: "{{ grafana_timezone }}"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    volumes:
+      - "{{ grafana_dir }}/data:/var/lib/grafana"
+      - "{{ grafana_dir }}/provisioning:/etc/grafana/provisioning:ro"
+      - "{{ grafana_dir }}/dashboards:/etc/grafana/dashboards:ro"
+      - "{{ grafana_dir }}/admin_password:/run/secrets/grafana_admin_password:ro"
+  register: grafana_container
 
-- name: Handler ausfuehren, bevor das Admin-Passwort gesetzt wird
-  ansible.builtin.meta: flush_handlers
+- name: Grafana nach Aenderung der Provisionierung neu starten
+  ansible.builtin.command: docker restart grafana
+  when:
+    - grafana_datasource is changed or grafana_provider is changed
+    - grafana_container is not changed
+  changed_when: true
 
 - name: Warten, bis Grafana bereit ist
   ansible.builtin.uri:
@@ -114,20 +99,9 @@
   retries: 30
   delay: 2
 
-# admin_password in grafana.ini gilt nur beim allerersten Start -> immer setzen
+# Die Passwort-Datei gilt nur beim allerersten Start -> bei jedem Lauf setzen
 - name: Admin-Passwort setzen
   ansible.builtin.command:
-    argv:
-      - grafana
-      - cli
-      - --homepath
-      - /usr/share/grafana
-      - --config
-      - /etc/grafana/grafana.ini
-      - admin
-      - reset-admin-password
-      - "{{ grafana_admin_password }}"
-  become: true
-  become_user: grafana
+    argv: [docker, exec, grafana, grafana, cli, admin, reset-admin-password, "{{ grafana_admin_password }}"]
   changed_when: false
   no_log: true

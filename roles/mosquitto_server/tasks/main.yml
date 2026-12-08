@@ -7,92 +7,100 @@
     fail_msg: "mqtt_users oder deren Passwoerter fehlen (Vault: inventories/vserver/group_vars/vserver/vault.yml)."
   no_log: true
 
-- name: Mosquitto installieren
-  ansible.builtin.apt:
-    name:
-      - mosquitto
-      - mosquitto-clients
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
-
-# Listener auf 10.8.0.1 braucht ein laufendes wg0
-- name: Systemd-Drop-in-Verzeichnis fuer mosquitto anlegen
+- name: Verzeichnisse anlegen (UID 1883 = mosquitto im Container)
   ansible.builtin.file:
-    path: /etc/systemd/system/mosquitto.service.d
+    path: "{{ item }}"
     state: directory
-    mode: "0755"
-
-- name: Systemd-Drop-in - Mosquitto erst nach WireGuard starten
-  ansible.builtin.copy:
-    dest: /etc/systemd/system/mosquitto.service.d/override.conf
-    mode: "0644"
-    content: |
-      [Unit]
-      Wants=wg-quick@wg0.service
-      After=wg-quick@wg0.service
-
-      [Service]
-      Restart=on-failure
-      RestartSec=10
-  notify:
-    - Reload systemd
-    - Restart mosquitto
+    owner: "1883"
+    group: "1883"
+    mode: "0700"
+  loop:
+    - "{{ mosquitto_server_dir }}"
+    - "{{ mosquitto_server_dir }}/config"
+    - "{{ mosquitto_server_dir }}/data"
 
 - name: Mosquitto-Konfiguration schreiben
   ansible.builtin.template:
-    src: vserver.conf.j2
-    dest: /etc/mosquitto/conf.d/vserver.conf
-    mode: "0644"
-  notify: Restart mosquitto
+    src: mosquitto.conf.j2
+    dest: "{{ mosquitto_server_dir }}/config/mosquitto.conf"
+    owner: "1883"
+    group: "1883"
+    mode: "0600"
+  register: mosquitto_server_conf
 
 - name: ACL schreiben
   ansible.builtin.template:
     src: acl.j2
-    dest: /etc/mosquitto/acl
-    owner: mosquitto
-    group: mosquitto
+    dest: "{{ mosquitto_server_dir }}/config/acl"
+    owner: "1883"
+    group: "1883"
     mode: "0600"
-  notify: Restart mosquitto
+  register: mosquitto_server_acl
 
 # Hashes haben ein zufaelliges Salt -> Passwortdatei nur neu erzeugen,
 # wenn sich Benutzer/Passwoerter geaendert haben (Marker = Hash, kein Klartext)
 - name: Marker fuer MQTT-Zugangsdaten schreiben
   ansible.builtin.copy:
-    dest: /etc/mosquitto/passwd.sha256
+    dest: "{{ mosquitto_server_dir }}/passwd.sha256"
     content: "{{ mqtt_users | map(attribute='name') | zip(mqtt_users | map(attribute='password')) | list | to_json | hash('sha256') }}\n"
+    owner: root
+    group: root
     mode: "0600"
-  register: mqtt_passwd_marker
+  register: mosquitto_server_marker
   no_log: true
 
 - name: Pruefen, ob die Passwortdatei existiert
   ansible.builtin.stat:
-    path: /etc/mosquitto/passwd
-  register: mqtt_passwd_file
+    path: "{{ mosquitto_server_dir }}/config/passwd"
+  register: mosquitto_server_passwd_file
 
 - name: Passwortdatei neu erzeugen
-  when: mqtt_passwd_marker is changed or not mqtt_passwd_file.stat.exists
+  when: mosquitto_server_marker is changed or not mosquitto_server_passwd_file.stat.exists
   no_log: true
-  notify: Restart mosquitto
   block:
     - name: Leere Passwortdatei anlegen
       ansible.builtin.copy:
-        dest: /etc/mosquitto/passwd
+        dest: "{{ mosquitto_server_dir }}/config/passwd"
         content: ""
-        owner: mosquitto
-        group: mosquitto
+        owner: "1883"
+        group: "1883"
         mode: "0600"
         force: true
 
-    - name: Benutzer eintragen
+    - name: Benutzer eintragen (mosquitto_passwd aus dem Image)
       ansible.builtin.command:
-        argv: [mosquitto_passwd, -b, /etc/mosquitto/passwd, "{{ item.name }}", "{{ item.password }}"]
+        argv:
+          - docker
+          - run
+          - --rm
+          - -v
+          - "{{ mosquitto_server_dir }}/config:/mosquitto/config"
+          - "{{ mosquitto_server_image }}"
+          - mosquitto_passwd
+          - -b
+          - /mosquitto/config/passwd
+          - "{{ item.name }}"
+          - "{{ item.password }}"
       loop: "{{ mqtt_users }}"
       changed_when: true
+      register: mosquitto_server_passwd
 
-- name: Mosquitto aktivieren und starten
-  ansible.builtin.systemd:
+- name: Mosquitto-Container starten
+  community.docker.docker_container:
     name: mosquitto
+    image: "{{ mosquitto_server_image }}"
+    pull: true
     state: started
-    enabled: true
-    daemon_reload: true
+    restart_policy: unless-stopped
+    network_mode: host
+    volumes:
+      - "{{ mosquitto_server_dir }}/config:/mosquitto/config"
+      - "{{ mosquitto_server_dir }}/data:/mosquitto/data"
+  register: mosquitto_server_container
+
+- name: Mosquitto nach Konfigurationsaenderung neu starten
+  ansible.builtin.command: docker restart mosquitto
+  when:
+    - mosquitto_server_conf is changed or mosquitto_server_acl is changed or mosquitto_server_passwd is changed
+    - mosquitto_server_container is not changed
+  changed_when: true

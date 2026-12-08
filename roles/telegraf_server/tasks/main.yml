@@ -5,24 +5,39 @@
     fail_msg: "telegraf_mqtt_password fehlt im Vault."
   no_log: true
 
-# Repository legt die Rolle influxdb an
-- name: Telegraf installieren
-  ansible.builtin.apt:
-    name: telegraf
-    state: present
+# Verzeichnis nur fuer root; die Datei selbst muss fuer den Telegraf-Benutzer
+# im Container lesbar sein (nur sie wird eingebunden)
+- name: Verzeichnis anlegen
+  ansible.builtin.file:
+    path: "{{ telegraf_server_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
 
 - name: Telegraf-Konfiguration schreiben
   ansible.builtin.template:
     src: telegraf.conf.j2
-    dest: /etc/telegraf/telegraf.conf
+    dest: "{{ telegraf_server_dir }}/telegraf.conf"
     owner: root
-    group: telegraf
-    mode: "0640"
+    group: root
+    mode: "0644"
   no_log: true
-  notify: Restart telegraf
+  register: telegraf_server_conf
 
-- name: Telegraf aktivieren und starten
-  ansible.builtin.service:
+- name: Telegraf-Container starten
+  community.docker.docker_container:
     name: telegraf
+    image: "{{ telegraf_server_image }}"
+    pull: true
     state: started
-    enabled: true
+    restart_policy: unless-stopped
+    network_mode: host
+    volumes:
+      - "{{ telegraf_server_dir }}/telegraf.conf:/etc/telegraf/telegraf.conf:ro"
+  register: telegraf_server_container
+
+- name: Telegraf nach Konfigurationsaenderung neu starten
+  ansible.builtin.command: docker restart telegraf
+  when: telegraf_server_conf is changed and telegraf_server_container is not changed
+  changed_when: true
