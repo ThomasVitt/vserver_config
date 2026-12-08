@@ -17,6 +17,12 @@
     cache_valid_time: 3600
 
 # Listener auf 10.8.0.1 braucht ein laufendes wg0
+- name: Systemd-Drop-in-Verzeichnis fuer mosquitto anlegen
+  ansible.builtin.file:
+    path: /etc/systemd/system/mosquitto.service.d
+    state: directory
+    mode: "0755"
+
 - name: Systemd-Drop-in - Mosquitto erst nach WireGuard starten
   ansible.builtin.copy:
     dest: /etc/systemd/system/mosquitto.service.d/override.conf
