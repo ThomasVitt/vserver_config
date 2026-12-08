@@ -10,7 +10,7 @@
     path: "{{ item.path }}"
     state: directory
     owner: "{{ item.owner }}"
-    group: "{{ grafana_uid }}"
+    group: "{{ grafana_gid }}"
     mode: "0750"
   loop:
     - { path: "{{ grafana_dir }}", owner: "0" }
@@ -25,7 +25,7 @@
     dest: "{{ grafana_dir }}/admin_password"
     content: "{{ grafana_admin_password }}"
     owner: root
-    group: "{{ grafana_uid }}"
+    group: "{{ grafana_gid }}"
     mode: "0640"
   no_log: true
 
@@ -34,7 +34,7 @@
     src: datasource.yml.j2
     dest: "{{ grafana_dir }}/provisioning/datasources/influxdb.yml"
     owner: root
-    group: "{{ grafana_uid }}"
+    group: "{{ grafana_gid }}"
     mode: "0640"
   no_log: true
   register: grafana_datasource
@@ -44,7 +44,7 @@
     src: dashboards.yml.j2
     dest: "{{ grafana_dir }}/provisioning/dashboards/vserver_config.yml"
     owner: root
-    group: "{{ grafana_uid }}"
+    group: "{{ grafana_gid }}"
     mode: "0640"
   register: grafana_provider
 
@@ -54,7 +54,7 @@
     src: "{{ item }}"
     dest: "{{ grafana_dir }}/dashboards/"
     owner: root
-    group: "{{ grafana_uid }}"
+    group: "{{ grafana_gid }}"
     mode: "0640"
   with_fileglob: "dashboards/*.json"
 
