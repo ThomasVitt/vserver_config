@@ -15,8 +15,8 @@ Ansible fuer den vServer (WireGuard-Server, Monitoring) und die Raspberry Pis
 ```
 ansible.cfg                 # fragt vor jedem Lauf das Vault-Passwort ab
 requirements.yml
-vserver.yml                 # wireguard_server, docker_host, monitoring_native_cleanup,
-                            # mosquitto_server, influxdb, telegraf_server, grafana
+vserver.yml                 # wireguard_server, docker_host, mosquitto_server, influxdb,
+                            # telegraf_server, grafana (connection: local)
 raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
 inventories/
   vserver/                  # hosts.yml (localhost), group_vars/vserver/{main.yml, vault.yml}
@@ -35,7 +35,9 @@ nur Public Keys) stehen in `inventories/vserver/group_vars/vserver/main.yml`.
 
 `ansible.cfg` setzt `ask_vault_pass = True`: jedes `ansible-playbook` fragt zuerst
 nach dem Vault-Passwort. Ein gemeinsames Passwort fuer alle Vault-Dateien verwenden.
-Vorlagen liegen jeweils daneben als `vault.yml.example`.
+Welche Variablen in einen Vault gehoeren, zeigen die Vorlagen
+`inventories/vserver/group_vars/vserver/vault.yml.example` und
+`inventories/stall_pi_4/group_vars/raspi/vault.yml.example` (gilt fuer jeden Pi).
 
 ```bash
 ansible-vault create inventories/vserver/group_vars/vserver/vault.yml
@@ -88,10 +90,6 @@ home_pi_5                                                     vServer
   Docker-Container mit `network_mode: host` (Daten unter `/opt/monitoring/<dienst>`).
   Docker legt so keine eigenen Portfreigaben an; die Dienste lauschen nur auf
   127.0.0.1 bzw. 10.8.0.1, Docker startet erst nach `wg-quick@wg0`.
-- `monitoring_native_cleanup` entfernt eine fruehere native Installation
-  (Pakete, Paketquellen, Drop-ins) und uebernimmt einmalig die InfluxDB-Daten aus
-  `/var/lib/influxdb`. Alte Daten/Konfiguration unter `/var/lib/...` und `/etc/...`
-  bleiben als Sicherung liegen und koennen spaeter von Hand geloescht werden.
 - Messwerte werden als Line Protocol mit ihren Original-Zeitstempeln uebertragen.
 - Faellt der Tunnel aus, haelt der Mosquitto auf dem Pi die Nachrichten
   (persistente Bridge-Session, auf Disk gesichert) und liefert sie nach

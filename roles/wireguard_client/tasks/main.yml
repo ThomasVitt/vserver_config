@@ -145,22 +145,19 @@
       WantedBy=timers.target
   notify: Reload systemd
 
-- name: Systemd neu laden
-  ansible.builtin.systemd:
-    daemon_reload: true
-
+# daemon_reload: neue/geaenderte Units und Drop-ins sofort bekannt machen
 - name: WireGuard beim Booten aktivieren und starten
-  ansible.builtin.service:
+  ansible.builtin.systemd:
     name: "wg-quick@{{ wg_interface }}"
     state: started
     enabled: true
+    daemon_reload: true
 
 - name: Watchdog-Timer aktivieren
   ansible.builtin.systemd:
     name: wg-watchdog.timer
     state: started
     enabled: true
-
 
 - name: Hinweise ausgeben
   ansible.builtin.debug:
