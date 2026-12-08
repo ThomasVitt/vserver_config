@@ -19,6 +19,7 @@
     - { path: "{{ grafana_dir }}/provisioning/datasources", owner: "0" }
     - { path: "{{ grafana_dir }}/provisioning/dashboards", owner: "0" }
     - { path: "{{ grafana_dir }}/dashboards", owner: "0" }
+  register: grafana_dirs
 
 - name: Admin-Passwort als Datei ablegen (wird beim ersten Start uebernommen)
   ansible.builtin.copy:
@@ -84,10 +85,11 @@
       - "{{ grafana_dir }}/admin_password:/run/secrets/grafana_admin_password:ro"
   register: grafana_container
 
+# Den Dashboard-Provider liest Grafana nur beim Start (auch nach reiner Rechte-Aenderung noetig)
 - name: Grafana nach Aenderung der Provisionierung neu starten
   ansible.builtin.command: docker restart grafana
   when:
-    - grafana_datasource is changed or grafana_provider is changed
+    - grafana_datasource is changed or grafana_provider is changed or grafana_dirs is changed
     - grafana_container is not changed
   changed_when: true
 
