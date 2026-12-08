@@ -123,9 +123,11 @@ home_pi_5                                                     vServer
    - Die gewuenschten **Diagnosesignale** der Integration aktivieren (sind standardmaessig aus).
    - **InfluxDB** hinzufuegen: Version 2, Host `127.0.0.1`, Port `8086`, SSL aus,
      Token/Organisation/Bucket beliebig (z. B. `local`/`local`/`homeassistant`) –
-     das ist nur der lokale Telegraf.
-4. Grafana ueber den VPN oeffnen: `http://10.8.0.1:3000`, im Dashboard Waerme- und
-   Stromzaehler fuer die Arbeitszahl auswaehlen.
+     das ist nur der lokale Telegraf. **Ohne diesen Schritt sendet HA nichts**,
+     auch wenn `influxdb.yaml` eingebunden ist.
+   - Pruefen: `docker exec mosquitto mosquitto_sub -h 127.0.0.1 -t 'influx/#' -C 1 -v`
+4. Grafana ueber den VPN oeffnen: `http://10.8.0.1:3000` (Ordner Ansible). Die
+   Dashboards finden die Zaehler automatisch ueber die Endungen der `entity_id`s.
 
 ### access token vom K40RF holen
 
