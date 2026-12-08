@@ -1,4 +1,6 @@
 ---
+influxdb_image: influxdb:2.10
+influxdb_dir: /opt/monitoring/influxdb
 influxdb_bind_address: 127.0.0.1:8086
 influxdb_url: "http://{{ influxdb_bind_address }}"
 influxdb_org: tvitt

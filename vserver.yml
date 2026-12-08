@@ -1,12 +1,17 @@
 ---
 # vServer (Ubuntu 24.04), per SSH:
 #   ansible-playbook -i inventories/vserver vserver.yml
+# Monitoring-Dienste laufen als Docker-Container (network_mode: host), Daten unter /opt/monitoring
 - name: vServer einrichten
   hosts: vserver
   connection: local
   roles:
     - role: wireguard_server
       tags: [wireguard]
+    - role: docker_host
+      tags: [monitoring, docker]
+    - role: monitoring_native_cleanup
+      tags: [monitoring]
     - role: mosquitto_server
       tags: [monitoring, mosquitto]
     - role: influxdb

@@ -1,0 +1,66 @@
+---
+- name: Installierte Pakete ermitteln
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Native Dienste stoppen und deaktivieren
+  ansible.builtin.systemd:
+    name: "{{ item.service }}"
+    state: stopped
+    enabled: false
+  loop:
+    - { pkg: mosquitto, service: mosquitto }
+    - { pkg: telegraf, service: telegraf }
+    - { pkg: grafana, service: grafana-server }
+    - { pkg: influxdb2, service: influxdb }
+  when: item.pkg in ansible_facts.packages
+
+# Bestehende Daten in den Container uebernehmen (nur, solange dort noch nichts liegt)
+- name: Pruefen, ob native InfluxDB-Daten vorhanden sind
+  ansible.builtin.stat:
+    path: "{{ monitoring_native_cleanup_influxdb_src }}/influxd.bolt"
+  register: monitoring_native_cleanup_influx_old
+
+- name: Pruefen, ob der Container schon Daten hat
+  ansible.builtin.stat:
+    path: "{{ monitoring_native_cleanup_influxdb_dest }}/influxd.bolt"
+  register: monitoring_native_cleanup_influx_new
+
+- name: InfluxDB-Daten in das Container-Verzeichnis kopieren
+  when:
+    - monitoring_native_cleanup_influx_old.stat.exists
+    - not monitoring_native_cleanup_influx_new.stat.exists
+  block:
+    - name: Zielverzeichnis anlegen
+      ansible.builtin.file:
+        path: "{{ monitoring_native_cleanup_influxdb_dest }}"
+        state: directory
+        mode: "0700"
+
+    - name: Daten kopieren (Rechte setzt der Container beim Start)
+      ansible.builtin.command:
+        argv: [cp, -a, "{{ monitoring_native_cleanup_influxdb_src }}/.", "{{ monitoring_native_cleanup_influxdb_dest }}/"]
+      changed_when: true
+
+- name: Native Pakete entfernen
+  ansible.builtin.apt:
+    name: [mosquitto, telegraf, grafana, influxdb2, influxdb2-cli]
+    state: absent
+
+- name: Alte Paketquellen entfernen
+  ansible.builtin.deb822_repository:
+    name: "{{ item }}"
+    state: absent
+  loop: [influxdata, grafana]
+
+- name: Alte Systemd-Drop-ins entfernen
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d"
+    state: absent
+  loop: [mosquitto, grafana-server]
+  register: monitoring_native_cleanup_dropins
+
+- name: Systemd neu laden
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: monitoring_native_cleanup_dropins is changed

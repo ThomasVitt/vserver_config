@@ -1,4 +1,6 @@
 ---
+mosquitto_server_image: eclipse-mosquitto:2.0
+mosquitto_server_dir: /opt/monitoring/mosquitto
 mqtt_listen_addresses: [127.0.0.1, 10.8.0.1]
 mqtt_port: 1883
 # Wartende Nachrichten je Client mit persistenter Session (z. B. Telegraf)

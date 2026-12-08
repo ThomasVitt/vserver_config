@@ -1,4 +1,6 @@
 ---
+telegraf_server_image: telegraf:1.39
+telegraf_server_dir: /opt/monitoring/telegraf
 telegraf_mqtt_server: "tcp://127.0.0.1:1883"
 telegraf_mqtt_user: telegraf
 telegraf_mqtt_password: ""     # aus dem Vault
