@@ -1,0 +1,782 @@
+{
+  "uid": "waermepumpe-strom",
+  "title": "Waermepumpe - Strom",
+  "tags": [
+    "homeassistant",
+    "bosch"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "time": {
+    "from": "now-7d/d",
+    "to": "now"
+  },
+  "refresh": "15m",
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "label": "Standort",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: \"homeassistant\", tag: \"site\")",
+        "current": {
+          "text": "home",
+          "value": "home"
+        }
+      },
+      {
+        "name": "outdoor_entity",
+        "label": "Aussentemperatur",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "query": "import \"influxdata/influxdb/schema\"\nschema.measurementTagValues(bucket: \"homeassistant\", measurement: \"°C\", tag: \"entity_id\")\n  |> filter(fn: (r) => r._value =~ /outdoor_temp/)"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Strom gesamt",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "description": "Heizen + Warmwasser, Verdichter + Heizstab, im gewaehlten Zeitraum.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\")\n  |> filter(fn: (r) => r.entity_id =~ /_system_(heating|hot_water)_energy_(compressor|electric_heater)$/)\n  |> spread()\n  |> group()\n  |> sum()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 1,
+          "noValue": "–",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "davon Heizstab",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "description": "Anteil des Heizstabs am Stromverbrauch im gewaehlten Zeitraum.",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\")\n  |> filter(fn: (r) => r.entity_id =~ /_system_(heating|hot_water)_energy_(compressor|electric_heater)$/)\n  |> spread()\n  |> map(fn: (r) => ({_value: r._value, h: r.entity_id =~ /_electric_heater$/, k: \"x\"}))\n  |> group(columns: [\"k\"])\n  |> reduce(fn: (r, accumulator) => ({h: accumulator.h + (if r.h then r._value else 0.0), t: accumulator.t + r._value}), identity: {h: 0.0, t: 0.0})\n  |> map(fn: (r) => ({_value: if r.t > 0.0 then r.h / r.t * 100.0 else 0.0}))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "noValue": "–",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Arbeitszahl Heizen",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "description": "Erzeugte Waerme / Strom (Verdichter + Heizstab) fuers Heizen.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\")\n  |> filter(fn: (r) => r.entity_id =~ /_system_heating_energy_(produced|compressor|electric_heater)$/)\n  |> spread()\n  |> map(fn: (r) => ({_value: r._value, p: r.entity_id =~ /_produced$/, k: \"x\"}))\n  |> group(columns: [\"k\"])\n  |> reduce(fn: (r, accumulator) => ({p: accumulator.p + (if r.p then r._value else 0.0), e: accumulator.e + (if r.p then 0.0 else r._value)}), identity: {p: 0.0, e: 0.0})\n  |> filter(fn: (r) => r.e > 0.0)\n  |> map(fn: (r) => ({_value: r.p / r.e}))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "noValue": "–",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Arbeitszahl Warmwasser",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "description": "Erzeugte Waerme / Strom (Verdichter + Heizstab) fuer Warmwasser.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\")\n  |> filter(fn: (r) => r.entity_id =~ /_system_hot_water_energy_(produced|compressor|electric_heater)$/)\n  |> spread()\n  |> map(fn: (r) => ({_value: r._value, p: r.entity_id =~ /_produced$/, k: \"x\"}))\n  |> group(columns: [\"k\"])\n  |> reduce(fn: (r, accumulator) => ({p: accumulator.p + (if r.p then r._value else 0.0), e: accumulator.e + (if r.p then 0.0 else r._value)}), identity: {p: 0.0, e: 0.0})\n  |> filter(fn: (r) => r.e > 0.0)\n  |> map(fn: (r) => ({_value: r.p / r.e}))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "noValue": "–",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Strom pro Tag nach Verwendung",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "import \"timezone\"\nimport \"date\"\noption location = timezone.location(name: \"Europe/Berlin\")\n\nkind = (e) =>\n    if e =~ /_system_heating_energy_compressor$/ then \"Heizen – Verdichter\"\n    else if e =~ /_system_heating_energy_electric_heater$/ then \"Heizen – Heizstab\"\n    else if e =~ /_system_hot_water_energy_compressor$/ then \"Warmwasser – Verdichter\"\n    else \"Warmwasser – Heizstab\"\n\nfrom(bucket: \"homeassistant\")\n  |> range(start: date.sub(d: 1d, from: v.timeRangeStart), stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\")\n  |> filter(fn: (r) => r.entity_id =~ /_system_(heating|hot_water)_energy_(compressor|electric_heater)$/)\n  |> aggregateWindow(every: 1d, fn: last, createEmpty: false, timeSrc: \"_start\")\n  |> difference(nonNegative: true)\n  |> filter(fn: (r) => r._time >= v.timeRangeStart)\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, Verwendung: kind(e: r.entity_id)}))\n  |> group(columns: [\"Verwendung\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 1,
+          "displayName": "${__field.labels.Verwendung}",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 90,
+            "lineWidth": 1,
+            "barAlignment": 1,
+            "showPoints": "never",
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Heizen.*Verdichter.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Heizen.*Heizstab.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Warmwasser.*Verdichter.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Warmwasser.*Heizstab.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "Tageszuwachs der Energiezaehler der Waermepumpe (Kalendertag, Europe/Berlin)."
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Aussentemperatur – Tagesmittel",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "import \"timezone\"\nimport \"date\"\noption location = timezone.location(name: \"Europe/Berlin\")\n\nfrom(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r.entity_id == \"${outdoor_entity}\")\n  |> aggregateWindow(every: 1d, fn: mean, createEmpty: false, timeSrc: \"_start\")\n  |> map(fn: (r) => ({_time: date.add(d: 12h, to: r._time), _value: r._value}))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "displayName": "Tagesmittel",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#9887ef"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "pointSize": 8,
+            "fillOpacity": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Strom pro Stunde nach Verwendung",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "import \"timezone\"\nimport \"date\"\noption location = timezone.location(name: \"Europe/Berlin\")\n\nkind = (e) =>\n    if e =~ /_system_heating_energy_compressor$/ then \"Heizen – Verdichter\"\n    else if e =~ /_system_heating_energy_electric_heater$/ then \"Heizen – Heizstab\"\n    else if e =~ /_system_hot_water_energy_compressor$/ then \"Warmwasser – Verdichter\"\n    else \"Warmwasser – Heizstab\"\n\nfrom(bucket: \"homeassistant\")\n  |> range(start: date.sub(d: 1h, from: v.timeRangeStart), stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\")\n  |> filter(fn: (r) => r.entity_id =~ /_system_(heating|hot_water)_energy_(compressor|electric_heater)$/)\n  |> aggregateWindow(every: 1h, fn: last, createEmpty: false, timeSrc: \"_start\")\n  |> difference(nonNegative: true)\n  |> filter(fn: (r) => r._time >= v.timeRangeStart)\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, Verwendung: kind(e: r.entity_id)}))\n  |> group(columns: [\"Verwendung\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 1,
+          "displayName": "${__field.labels.Verwendung}",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 90,
+            "lineWidth": 1,
+            "barAlignment": 1,
+            "showPoints": "never",
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Heizen.*Verdichter.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Heizen.*Heizstab.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Warmwasser.*Verdichter.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Warmwasser.*Heizstab.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "Stundenzuwachs der Energiezaehler. Zaehlen sie nur in ganzen kWh, verteilt sich der Verbrauch grob; fuer den genauen Zeitpunkt die Leistungskurve darunter nutzen. Zum Hineinzoomen einen Bereich markieren."
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Elektrische Leistung",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "description": "Momentanleistung von Verdichter und Heizstab (Maximum je Zeitfenster).",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"W\")\n  |> filter(fn: (r) => r.entity_id =~ /_(compressor|electric_heater)_electrical_power$/)\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: true)\n  |> fill(usePrevious: true)\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, Verbraucher: if r.entity_id =~ /_compressor_/ then \"Verdichter\" else \"Heizstab\"}))\n  |> group(columns: [\"Verbraucher\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "decimals": 0,
+          "displayName": "${__field.labels.Verbraucher}",
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Verdichter.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Heizstab.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "max",
+            "mean"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Aussentemperatur",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "from(bucket: \"homeassistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r.entity_id == \"${outdoor_entity}\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "displayName": "Aussentemperatur",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#9887ef"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "fillOpacity": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Arbeitszahl pro Tag",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb"
+          },
+          "query": "import \"timezone\"\nimport \"date\"\noption location = timezone.location(name: \"Europe/Berlin\")\n\nfrom(bucket: \"homeassistant\")\n  |> range(start: date.sub(d: 1d, from: v.timeRangeStart), stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.site == \"${site}\" and r._field == \"value\" and r._measurement == \"kWh\")\n  |> filter(fn: (r) => r.entity_id =~ /_system_(heating|hot_water)_energy_(produced|compressor|electric_heater)$/)\n  |> aggregateWindow(every: 1d, fn: last, createEmpty: false, timeSrc: \"_start\")\n  |> difference(nonNegative: true)\n  |> filter(fn: (r) => r._time >= v.timeRangeStart)\n  |> map(fn: (r) => ({_time: r._time, _value: r._value,\n                       use: if r.entity_id =~ /_system_heating_/ then \"Heizen\" else \"Warmwasser\",\n                       p: r.entity_id =~ /_produced$/}))\n  |> group(columns: [\"_time\", \"use\"])\n  |> reduce(fn: (r, accumulator) => ({p: accumulator.p + (if r.p then r._value else 0.0), e: accumulator.e + (if r.p then 0.0 else r._value)}), identity: {p: 0.0, e: 0.0})\n  |> filter(fn: (r) => r.e > 0.0)\n  |> map(fn: (r) => ({_time: r._time, _value: r.p / r.e, Verwendung: r.use}))\n  |> group(columns: [\"Verwendung\"])\n  |> sort(columns: [\"_time\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "displayName": "${__field.labels.Verwendung}",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 90,
+            "lineWidth": 1,
+            "barAlignment": 1,
+            "showPoints": "never",
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Heizen.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*Warmwasser.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean"
+          ],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "Erzeugte Waerme / Strom (Verdichter + Heizstab) je Kalendertag."
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

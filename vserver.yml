@@ -12,8 +12,6 @@
       tags: [wireguard]
     - role: docker_host
       tags: [monitoring, docker]
-    - role: monitoring_native_cleanup
-      tags: [monitoring]
     - role: mosquitto_server
       tags: [monitoring, mosquitto]
     - role: influxdb
