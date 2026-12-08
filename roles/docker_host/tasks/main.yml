@@ -1,26 +1,42 @@
 ---
-- name: Paket python3-debian fuer deb822-Repositories installieren
+- name: Installierte Pakete ermitteln
+  ansible.builtin.package_facts:
+    manager: apt
+
+# Ein vorhandenes Docker (docker-ce oder docker.io aus Ubuntu) wird nicht ersetzt
+- name: Docker aus dem docker.com-Repository installieren (nur falls noch keins da ist)
+  when:
+    - "'docker-ce' not in ansible_facts.packages"
+    - "'docker.io' not in ansible_facts.packages"
+  block:
+    - name: Paket python3-debian fuer deb822-Repositories installieren
+      ansible.builtin.apt:
+        name: python3-debian
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Docker-Repository hinzufuegen
+      ansible.builtin.deb822_repository:
+        name: docker
+        types: deb
+        uris: "https://download.docker.com/linux/{{ ansible_distribution | lower }}"
+        suites: "{{ ansible_distribution_release }}"
+        components: stable
+        signed_by: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
+
+    - name: Docker installieren
+      ansible.builtin.apt:
+        name: "{{ docker_host_packages }}"
+        state: present
+        update_cache: true
+
+- name: Python-Bibliotheken fuer die Docker-Module installieren
   ansible.builtin.apt:
-    name: python3-debian
+    name: "{{ docker_host_python_packages + ['python3-debian'] }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
-
-- name: Docker-Repository hinzufuegen
-  ansible.builtin.deb822_repository:
-    name: docker
-    types: deb
-    uris: "https://download.docker.com/linux/{{ ansible_distribution | lower }}"
-    suites: "{{ ansible_distribution_release }}"
-    components: stable
-    signed_by: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
-  register: docker_host_repo
-
-- name: Docker installieren
-  ansible.builtin.apt:
-    name: "{{ docker_host_packages }}"
-    state: present
-    update_cache: "{{ docker_host_repo is changed }}"
 
 - name: Systemd-Drop-in-Verzeichnis fuer docker anlegen
   ansible.builtin.file:

@@ -5,7 +5,7 @@ Ansible fuer den vServer (WireGuard-Server, Monitoring) und die Raspberry Pis
 
 | Host        | Inventory                 | Playbook      | Ausfuehrung        | Tunnel-IP | LAN hinter dem Host            |
 |-------------|---------------------------|---------------|--------------------|-----------|--------------------------------|
-| vServer     | `inventories/vserver`     | `vserver.yml` | per SSH            | 10.8.0.1  | –                              |
+| vServer     | `inventories/vserver`     | `vserver.yml` | lokal (root)       | 10.8.0.1  | –                              |
 | MacBook     | –                         | –             | `clients/macbook.conf.example` | 10.8.0.2 | –                   |
 | stall_pi_4  | `inventories/stall_pi_4`  | `raspi.yml`   | lokal auf dem Pi   | 10.8.0.5  | 192.168.170.0/24 (weitergeleitet) |
 | home_pi_5   | `inventories/home_pi_5`   | `raspi.yml`   | lokal auf dem Pi   | 10.8.0.6  | 192.168.178.0/24 (nicht weitergeleitet) |
@@ -19,7 +19,7 @@ vserver.yml                 # wireguard_server, docker_host, monitoring_native_c
                             # mosquitto_server, influxdb, telegraf_server, grafana
 raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
 inventories/
-  vserver/                  # hosts.yml, group_vars/vserver/{main.yml, vault.yml, peers.yml}
+  vserver/                  # hosts.yml (localhost), group_vars/vserver/{main.yml, vault.yml}
   stall_pi_4/               # hosts.yml (localhost), group_vars/raspi/{main.yml, vault.yml}
   home_pi_5/                # hosts.yml (localhost), group_vars/raspi/{main.yml, vault.yml}
 roles/
@@ -28,8 +28,8 @@ clients/macbook.conf.example
 
 Gemeinsame Werte stehen in `roles/*/defaults/main.yml`, alles Host-spezifische in
 `inventories/<host>/group_vars/.../main.yml`, alle Zugangsdaten in `vault.yml`
-(Ansible Vault, verschluesselt, wird committet). `peers.yml` (WireGuard Public Keys)
-ist gitignored.
+(Ansible Vault, verschluesselt, wird committet). Die WireGuard-Peers (`wg_peers`,
+nur Public Keys) stehen in `inventories/vserver/group_vars/vserver/main.yml`.
 
 ## Zugangsdaten (Ansible Vault)
 
@@ -61,15 +61,17 @@ Nur einzelne Teile: `--tags system`, `--tags wireguard`, `--tags monitoring`,
 `--tags homeassistant`. Das Playbook gibt am Ende den Public Key des Pi und die
 passenden `allowed_ips` fuer den vServer aus. Home Assistant: `http://<pi-ip>:8123`.
 
-## vServer (per SSH)
+## vServer (lokal)
+
+Auf dem vServer als root im Repo-Verzeichnis:
 
 ```bash
-cp inventories/vserver/group_vars/vserver/peers.yml.example inventories/vserver/group_vars/vserver/peers.yml
-# Public Keys eintragen
+ansible-galaxy collection install -r requirements.yml
 ansible-playbook -i inventories/vserver vserver.yml
 ```
 
 Das Playbook bricht ab, wenn `wg_peers` leer ist (sonst wuerden alle Peers entfernt).
+`wg0.conf` wird komplett aus `wg_peers` erzeugt: jeder Peer muss dort stehen.
 
 ## Monitoring (Waermepumpe -> Grafana)
 
@@ -137,7 +139,7 @@ in HA wie oben einrichten. Der MQTT-Benutzer `stall_pi_4` existiert auf dem vSer
 1. `inventories/stall_pi_4` nach `inventories/<name>` kopieren, `pi_name`, `wg_address`,
    LAN und `monitoring_site` anpassen, `vault.yml` anlegen.
 2. Auf dem Pi `raspi.yml` mit dem neuen Inventory ausfuehren.
-3. Public Key als Peer in `peers.yml` eintragen, MQTT-Benutzer in
-   `inventories/vserver/group_vars/vserver/main.yml` + Vault ergaenzen, `vserver.yml` ausfuehren.
+3. Public Key als Peer in `wg_peers` (`inventories/vserver/group_vars/vserver/main.yml`) eintragen, MQTT-Benutzer dort
+   + im Vault ergaenzen, `vserver.yml` ausfuehren.
 
 Private Schluessel und unverschluesselte Zugangsdaten nie ins Repo committen.

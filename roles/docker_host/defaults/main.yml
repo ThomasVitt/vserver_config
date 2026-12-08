@@ -1,4 +1,7 @@
 ---
-docker_host_packages: [docker-ce, docker-ce-cli, containerd.io, docker-compose-plugin, python3-docker]
+# Nur wenn noch kein Docker installiert ist (weder docker-ce noch docker.io aus Ubuntu)
+docker_host_packages: [docker-ce, docker-ce-cli, containerd.io]
+# Fuer die Ansible-Module community.docker.*
+docker_host_python_packages: [python3-docker]
 # Container (Mosquitto, Grafana) lauschen auf 10.8.0.1 -> Docker erst nach wg0 starten
 docker_host_after_units: [wg-quick@wg0.service]
