@@ -18,6 +18,7 @@ requirements.yml
 vserver.yml                 # wireguard_server, docker_host, mosquitto_server, influxdb,
                             # telegraf_server, grafana (connection: local)
 raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
+ha_update.yml               # nur Home Assistant aktualisieren (Image ziehen, bei neuer Version neu erstellen)
 inventories/
   vserver/                  # hosts.yml (localhost), group_vars/vserver/{main.yml, vault.yml}
   stall_pi_4/               # hosts.yml (localhost), group_vars/raspi/{main.yml, vault.yml}
@@ -56,12 +57,20 @@ Auf dem Pi (Raspberry Pi OS Lite) das Repo klonen und im Repo-Verzeichnis:
 ```bash
 sudo apt install -y ansible git
 ansible-galaxy collection install -r requirements.yml
-ansible-playbook -i inventories/stall_pi_4 raspi.yml --ask-become-pass   # bzw. inventories/home_pi_5
+ansible-playbook -i inventories/stall_pi_4 raspi.yml   # bzw. inventories/home_pi_5
 ```
 
 Nur einzelne Teile: `--tags system`, `--tags wireguard`, `--tags monitoring`,
 `--tags homeassistant`. Das Playbook gibt am Ende den Public Key des Pi und die
 passenden `allowed_ips` fuer den vServer aus. Home Assistant: `http://<pi-ip>:8123`.
+
+Home Assistant aktualisieren (zieht `ha_image`, Standard `:stable`; nur bei
+neuem Image wird der Container mit dem neuen Image neu erstellt, sonst bleibt er
+unangetastet):
+
+```bash
+ansible-playbook -i inventories/home_pi_5 ha_update.yml   # bzw. inventories/stall_pi_4
+```
 
 ## vServer (lokal)
 
@@ -123,9 +132,11 @@ home_pi_5                                                     vServer
    - Die gewuenschten **Diagnosesignale** der Integration aktivieren (sind standardmaessig aus).
    - **InfluxDB** hinzufuegen: Version 2, Host `127.0.0.1`, Port `8086`, SSL aus,
      Token/Organisation/Bucket beliebig (z. B. `local`/`local`/`homeassistant`) –
-     das ist nur der lokale Telegraf.
-4. Grafana ueber den VPN oeffnen: `http://10.8.0.1:3000`, im Dashboard Waerme- und
-   Stromzaehler fuer die Arbeitszahl auswaehlen.
+     das ist nur der lokale Telegraf. **Ohne diesen Schritt sendet HA nichts**,
+     auch wenn `influxdb.yaml` eingebunden ist.
+   - Pruefen: `docker exec mosquitto mosquitto_sub -h 127.0.0.1 -t 'influx/#' -C 1 -v`
+4. Grafana ueber den VPN oeffnen: `http://10.8.0.1:3000` (Ordner Ansible). Die
+   Dashboards finden die Zaehler automatisch ueber die Endungen der `entity_id`s.
 
 ### access token vom K40RF holen
 
