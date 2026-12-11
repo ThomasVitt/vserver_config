@@ -57,7 +57,7 @@ Auf dem Pi (Raspberry Pi OS Lite) das Repo klonen und im Repo-Verzeichnis:
 ```bash
 sudo apt install -y ansible git
 ansible-galaxy collection install -r requirements.yml
-ansible-playbook -i inventories/stall_pi_4 raspi.yml --ask-become-pass   # bzw. inventories/home_pi_5
+ansible-playbook -i inventories/stall_pi_4 raspi.yml   # bzw. inventories/home_pi_5
 ```
 
 Nur einzelne Teile: `--tags system`, `--tags wireguard`, `--tags monitoring`,
@@ -69,7 +69,7 @@ neuem Image wird der Container mit dem neuen Image neu erstellt, sonst bleibt er
 unangetastet):
 
 ```bash
-ansible-playbook -i inventories/home_pi_5 ha_update.yml --ask-become-pass   # bzw. inventories/stall_pi_4
+ansible-playbook -i inventories/home_pi_5 ha_update.yml   # bzw. inventories/stall_pi_4
 ```
 
 ## vServer (lokal)

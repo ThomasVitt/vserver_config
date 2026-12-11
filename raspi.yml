@@ -1,13 +1,12 @@
 ---
 # Raspberry Pi: Home Assistant (Docker) + WireGuard-Client zum vServer
 # (+ optional Monitoring-Export ueber gepuffertes MQTT zum vServer).
-# Laeuft immer lokal auf dem jeweiligen Pi, z. B.:
-#   ansible-playbook -i inventories/stall_pi_4 raspi.yml --ask-become-pass
-#   ansible-playbook -i inventories/home_pi_5  raspi.yml --ask-become-pass
+# Laeuft immer lokal als root auf dem jeweiligen Pi, z. B.:
+#   ansible-playbook -i inventories/stall_pi_4 raspi.yml
+#   ansible-playbook -i inventories/home_pi_5  raspi.yml
 - name: Raspberry Pi einrichten
   hosts: raspi
   connection: local
-  become: true
   # Handler (z. B. WireGuard-Neustart) auch ausfuehren, wenn spaeter ein Task fehlschlaegt
   force_handlers: true
   roles:

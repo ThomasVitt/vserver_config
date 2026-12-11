@@ -1,13 +1,12 @@
 ---
 # Home Assistant aktualisieren: Image (ha_image, Standard :stable) neu ziehen
 # und den Container nur dann mit dem neuen Image neu erstellen, wenn sich
-# das Image geaendert hat. Laeuft lokal auf dem jeweiligen Pi, z. B.:
-#   ansible-playbook -i inventories/home_pi_5  ha_update.yml --ask-become-pass
-#   ansible-playbook -i inventories/stall_pi_4 ha_update.yml --ask-become-pass
+# das Image geaendert hat. Laeuft lokal als root auf dem jeweiligen Pi, z. B.:
+#   ansible-playbook -i inventories/home_pi_5  ha_update.yml
+#   ansible-playbook -i inventories/stall_pi_4 ha_update.yml
 - name: Home Assistant aktualisieren
   hosts: raspi
   connection: local
-  become: true
   gather_facts: false
   tasks:
     - name: Laufenden Container auslesen
