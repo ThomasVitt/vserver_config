@@ -18,6 +18,7 @@ requirements.yml
 vserver.yml                 # wireguard_server, docker_host, mosquitto_server, influxdb,
                             # telegraf_server, grafana (connection: local)
 raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
+ha_update.yml               # nur Home Assistant aktualisieren (Image ziehen, bei neuer Version neu erstellen)
 inventories/
   vserver/                  # hosts.yml (localhost), group_vars/vserver/{main.yml, vault.yml}
   stall_pi_4/               # hosts.yml (localhost), group_vars/raspi/{main.yml, vault.yml}
@@ -62,6 +63,14 @@ ansible-playbook -i inventories/stall_pi_4 raspi.yml --ask-become-pass   # bzw. 
 Nur einzelne Teile: `--tags system`, `--tags wireguard`, `--tags monitoring`,
 `--tags homeassistant`. Das Playbook gibt am Ende den Public Key des Pi und die
 passenden `allowed_ips` fuer den vServer aus. Home Assistant: `http://<pi-ip>:8123`.
+
+Home Assistant aktualisieren (zieht `ha_image`, Standard `:stable`; nur bei
+neuem Image wird der Container mit dem neuen Image neu erstellt, sonst bleibt er
+unangetastet):
+
+```bash
+ansible-playbook -i inventories/home_pi_5 ha_update.yml --ask-become-pass   # bzw. inventories/stall_pi_4
+```
 
 ## vServer (lokal)
 

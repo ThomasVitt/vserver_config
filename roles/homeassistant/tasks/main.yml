@@ -5,24 +5,8 @@
     state: directory
     mode: "0755"
 
-- name: Home Assistant Container starten
-  community.docker.docker_container:
-    name: homeassistant
-    image: "{{ ha_image }}"
-    pull: true
-    state: started
-    restart_policy: unless-stopped
-    network_mode: host
-    privileged: true          # nötig für USB-Sticks (Zigbee/Z-Wave)
-    capabilities:             # Bluetooth: Raw-Zugriff auf HCI/Netzwerk-Adapter
-      - NET_ADMIN
-      - NET_RAW
-    env:
-      TZ: "{{ timezone }}"
-    volumes:
-      - "{{ ha_config_dir }}:/config"
-      - /etc/localtime:/etc/localtime:ro
-      - /run/dbus:/run/dbus:ro
+# statisch, damit --tags homeassistant auch den Container-Task erfasst
+- ansible.builtin.import_tasks: container.yml
 
 # ---------- Custom Components (ohne HACS, feste Version) ----------
 - name: Custom Components auschecken

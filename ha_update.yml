@@ -1,0 +1,46 @@
+---
+# Home Assistant aktualisieren: Image (ha_image, Standard :stable) neu ziehen
+# und den Container nur dann mit dem neuen Image neu erstellen, wenn sich
+# das Image geaendert hat. Laeuft lokal auf dem jeweiligen Pi, z. B.:
+#   ansible-playbook -i inventories/home_pi_5  ha_update.yml --ask-become-pass
+#   ansible-playbook -i inventories/stall_pi_4 ha_update.yml --ask-become-pass
+- name: Home Assistant aktualisieren
+  hosts: raspi
+  connection: local
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Laufenden Container auslesen
+      community.docker.docker_container_info:
+        name: homeassistant
+      register: ha_before
+
+    - name: Image ziehen und Container bei neuem Image neu erstellen
+      ansible.builtin.include_role:
+        name: homeassistant
+        tasks_from: container
+
+    - name: Neuen Stand auslesen
+      community.docker.docker_container_info:
+        name: homeassistant
+      register: ha_after
+
+    - name: Image-Versionen auslesen
+      community.docker.docker_image_info:
+        name: "{{ [ha_before.container.Image | default(''), ha_after.container.Image] | select | unique | list }}"
+      register: ha_images
+
+    - name: Ergebnis
+      vars:
+        label: org.opencontainers.image.version
+        old_id: "{{ ha_before.container.Image | default('') }}"
+        new_id: "{{ ha_after.container.Image }}"
+        old_img: "{{ ha_images.images | selectattr('Id', 'equalto', old_id) | first | default({}) }}"
+        new_img: "{{ ha_images.images | selectattr('Id', 'equalto', new_id) | first | default({}) }}"
+        old_version: "{{ ((old_img.Config | default({})).Labels | default({}, true))[label] | default('?') }}"
+        new_version: "{{ ((new_img.Config | default({})).Labels | default({}, true))[label] | default('?') }}"
+      ansible.builtin.debug:
+        msg: >-
+          {{ ('Aktualisiert: ' ~ old_version ~ ' -> ' ~ new_version ~ ' (Container neu erstellt)')
+             if old_id != new_id else
+             ('Keine neue Version (' ~ new_version ~ '), Container unveraendert') }}
