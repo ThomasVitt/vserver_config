@@ -18,7 +18,7 @@ requirements.yml
 vserver.yml                 # wireguard_server, docker_host, mosquitto_server, influxdb,
                             # telegraf_server, grafana (connection: local)
 raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
-ha_update.yml               # nur Home Assistant aktualisieren (Image ziehen, bei neuer Version neu erstellen)
+ha_update.yml               # nur Home Assistant aktualisieren (ohne Inventory/Vault, fuer Cron)
 inventories/
   vserver/                  # hosts.yml (localhost), group_vars/vserver/{main.yml, vault.yml}
   stall_pi_4/               # hosts.yml (localhost), group_vars/raspi/{main.yml, vault.yml}
@@ -69,7 +69,14 @@ neuem Image wird der Container mit dem neuen Image neu erstellt, sonst bleibt er
 unangetastet):
 
 ```bash
-ansible-playbook -i inventories/home_pi_5 ha_update.yml   # bzw. inventories/stall_pi_4
+ANSIBLE_ASK_VAULT_PASS=False ansible-playbook ha_update.yml
+```
+
+Es braucht kein Inventory und damit kein Vault-Passwort, laeuft also auch als
+Cronjob von root (im Repo-Verzeichnis, damit `ansible.cfg` gilt), z. B. taeglich 04:17:
+
+```
+17 4 * * * cd /root/vserver_config && ANSIBLE_ASK_VAULT_PASS=False ansible-playbook ha_update.yml >> /var/log/ha_update.log 2>&1
 ```
 
 ## vServer (lokal)

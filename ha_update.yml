@@ -1,13 +1,18 @@
 ---
 # Home Assistant aktualisieren: Image (ha_image, Standard :stable) neu ziehen
 # und den Container nur dann mit dem neuen Image neu erstellen, wenn sich
-# das Image geaendert hat. Laeuft lokal als root auf dem jeweiligen Pi, z. B.:
-#   ansible-playbook -i inventories/home_pi_5  ha_update.yml
-#   ansible-playbook -i inventories/stall_pi_4 ha_update.yml
+# das Image geaendert hat. Laeuft lokal als root auf dem jeweiligen Pi.
+# Braucht keine Inventory-Variablen und damit kein Vault-Passwort:
+#   ANSIBLE_ASK_VAULT_PASS=False ansible-playbook ha_update.yml
+# Cron (im Repo-Verzeichnis, damit ansible.cfg gilt), z. B. taeglich 04:17:
+#   17 4 * * * cd /root/vserver_config && ANSIBLE_ASK_VAULT_PASS=False ansible-playbook ha_update.yml >> /var/log/ha_update.log 2>&1
 - name: Home Assistant aktualisieren
-  hosts: raspi
+  hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    # wie im Pi-Inventory: System-Python (hat python3-docker)
+    ansible_python_interpreter: /usr/bin/python3
   tasks:
     - name: Laufenden Container auslesen
       community.docker.docker_container_info:
