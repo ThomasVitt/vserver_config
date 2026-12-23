@@ -1,6 +1,6 @@
 # vserver_config
 
-Ansible fuer den vServer (WireGuard-Server, Monitoring) und die Raspberry Pis
+Ansible fuer den vServer (WireGuard-Server, Monitoring, Webserver fuer tvitt.de) und die Raspberry Pis
 (Home Assistant in Docker, WireGuard-Client zum vServer, Export der Messwerte).
 
 | Host        | Inventory                 | Playbook      | Ausfuehrung        | Tunnel-IP | LAN hinter dem Host            |
@@ -16,7 +16,7 @@ Ansible fuer den vServer (WireGuard-Server, Monitoring) und die Raspberry Pis
 ansible.cfg                 # fragt vor jedem Lauf das Vault-Passwort ab
 requirements.yml
 vserver.yml                 # wireguard_server, docker_host, mosquitto_server, influxdb,
-                            # telegraf_server, grafana (connection: local)
+                            # telegraf_server, grafana, webserver (connection: local)
 raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
 ha_update.yml               # nur Home Assistant aktualisieren (Image ziehen, bei neuer Version neu erstellen)
 inventories/
@@ -83,6 +83,65 @@ ansible-playbook -i inventories/vserver vserver.yml
 
 Das Playbook bricht ab, wenn `wg_peers` leer ist (sonst wuerden alle Peers entfernt).
 `wg0.conf` wird komplett aus `wg_peers` erzeugt: jeder Peer muss dort stehen.
+
+## Webserver tvitt.de
+
+Die Rolle `webserver` betreibt nginx und certbot als Container (`network_mode: host`,
+Konfiguration unter `/opt/tvitt`). Die Seite selbst baut GitHub Actions im Repo
+[tvitt-de](https://github.com/ThomasVitt/tvitt-de) und laedt sie per rsync nach
+`/var/www/tvitt.de`. Ports 80/443 erlaubt die Rolle `wireguard_server` (`wg_allowed_tcp_ports`).
+
+```bash
+ansible-playbook -i inventories/vserver vserver.yml --tags webserver
+```
+
+`--tags webserver` fuehrt nur `docker_host` und `webserver` aus. Beim ersten Lauf holt die
+Rolle das Zertifikat bei Let's Encrypt (DNS von tvitt.de und www.tvitt.de muss auf den
+vServer zeigen); danach erneuert der Container `tvitt-certbot` es selbst.
+
+**Upload aus GitHub Actions:** Schluessel auf dem eigenen Rechner erzeugen
+(`ssh-keygen -t ed25519 -N "" -C "github-deploy tvitt.de" -f tvitt-deploy`), den Inhalt von
+`tvitt-deploy.pub` als `webserver_deploy_pubkey` in
+`inventories/vserver/group_vars/vserver/main.yml` eintragen (oeffentlich, kein Vault noetig),
+Playbook ausfuehren. Der Schluessel darf nur nach `/var/www/tvitt.de` schreiben
+(`rrsync -wo`). Den privaten Schluessel als Secret in tvitt-de hinterlegen (siehe dort
+`deploy/SERVER.md`). Bleibt `webserver_deploy_pubkey` leer, wird `authorized_keys` nicht angefasst.
+
+**Automatischer Neustart:**
+
+| Fall | Wer startet neu |
+|---|---|
+| nginx stuerzt ab, Docker oder der Server starten neu | Docker (`restart_policy: always`, auch wenn der Container vorher gestoppt war) |
+| nginx laeuft, antwortet aber nicht mehr | Healthcheck (alle 30 s, nach 3 Fehlschlaegen "unhealthy") + Watchdog |
+| Container gestoppt (`docker stop`, Paket-Update von Docker) | Watchdog (`tvitt-watchdog.timer`, jede Minute) |
+
+```bash
+docker ps --format '{{.Names}}: {{.Status}}'   # "tvitt-nginx: Up 2 hours (healthy)"
+journalctl -u tvitt-watchdog --since today      # was der Watchdog getan hat
+```
+
+Absichtlich anhalten: erst `systemctl stop tvitt-watchdog.timer`, sonst startet der
+Watchdog nginx nach spaetestens einer Minute wieder. Fehlt ein Container ganz, legt ihn
+das Playbook neu an. Images aktualisieren: `webserver_nginx_image` /
+`webserver_certbot_image` in `roles/webserver/defaults/main.yml` aendern, Playbook ausfuehren.
+
+| Pfad | Zweck |
+|---|---|
+| `/opt/tvitt/nginx/nginx.conf` | Hauptkonfiguration: Log-Format, gzip, keine Versionsnummer |
+| `/opt/tvitt/nginx/tvitt/default.conf` | Anfragen an die nackte IP oder fremde Namen: Verbindung schliessen |
+| `/opt/tvitt/nginx/tvitt/http.conf` | Port 80: Let's-Encrypt-Pruefung, sonst Weiterleitung auf `https://tvitt.de` |
+| `/opt/tvitt/nginx/tvitt/https.conf` | die Seite: HTTP/2, `www` -> `tvitt.de`, 404-Seite, Caching |
+| `/opt/tvitt/nginx/tvitt/tls.conf`, `headers.conf` | TLS 1.2/1.3 (Mozilla "intermediate"), Security-Header |
+| `/opt/tvitt/nginx/docker-entrypoint.d/40-tvitt-https.sh` | aktiviert HTTPS, sobald das Zertifikat da ist; laedt nginx alle 12 h neu |
+| `/opt/tvitt/nginx/healthcheck.sh` | Healthcheck: fragt `/healthz` per HTTP und HTTPS ab (nur lokal erreichbar) |
+| `/usr/local/sbin/tvitt-watchdog`, `/etc/systemd/system/tvitt-watchdog.*` | Watchdog, jede Minute |
+| `/var/www/tvitt.de` | die Seite (von GitHub Actions befuellt), im Container nur lesbar |
+| `/etc/letsencrypt` | Zertifikate (certbot schreibt, nginx liest) |
+| `/var/log/nginx-tvitt` | Zugriffslog (Gruppe 101 = nginx im Container), rotiert durch `/etc/logrotate.d/nginx-tvitt` |
+
+**Datenschutz:** nginx protokolliert vollstaendige IP, Referrer und User-Agent; die Logs
+werden nach 7 Tagen geloescht. So steht es in der Datenschutzerklaerung von tvitt.de: wer
+`roles/webserver/files/nginx-tvitt` aendert, muss sie anpassen.
 
 ## Monitoring (Waermepumpe -> Grafana)
 

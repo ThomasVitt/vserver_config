@@ -2,6 +2,7 @@
 # vServer (Ubuntu 24.04), lokal auf dem vServer als root:
 #   ansible-playbook -i inventories/vserver vserver.yml
 # Monitoring-Dienste laufen als Docker-Container (network_mode: host), Daten unter /opt/monitoring
+# Webserver fuer tvitt.de (nginx, certbot) ebenfalls als Container, Daten unter /opt/tvitt
 - name: vServer einrichten
   hosts: vserver
   connection: local
@@ -11,7 +12,7 @@
     - role: wireguard_server
       tags: [wireguard]
     - role: docker_host
-      tags: [monitoring, docker]
+      tags: [monitoring, docker, webserver]
     - role: mosquitto_server
       tags: [monitoring, mosquitto]
     - role: influxdb
@@ -20,3 +21,5 @@
       tags: [monitoring, telegraf]
     - role: grafana
       tags: [monitoring, grafana]
+    - role: webserver
+      tags: [webserver]
