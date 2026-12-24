@@ -1,0 +1,47 @@
+---
+- name: Update-Skript installieren
+  ansible.builtin.template:
+    src: vserver-update.sh.j2
+    dest: /usr/local/sbin/vserver-update
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Systemd-Service installieren
+  ansible.builtin.copy:
+    src: vserver-update.service
+    dest: /etc/systemd/system/vserver-update.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: auto_update_service
+
+- name: Systemd-Timer installieren
+  ansible.builtin.template:
+    src: vserver-update.timer.j2
+    dest: /etc/systemd/system/vserver-update.timer
+    owner: root
+    group: root
+    mode: "0644"
+  register: auto_update_timer
+
+- name: Vault-Passwortdatei pruefen
+  ansible.builtin.stat:
+    path: "{{ auto_update_vault_password_file }}"
+  register: auto_update_vault_file
+
+- name: Timer aktivieren
+  ansible.builtin.systemd:
+    name: vserver-update.timer
+    state: started
+    enabled: true
+    daemon_reload: "{{ auto_update_service is changed or auto_update_timer is changed }}"
+  when: auto_update_vault_file.stat.exists
+
+- name: Hinweis, falls die Vault-Passwortdatei fehlt
+  ansible.builtin.debug:
+    msg: >-
+      Naechtliches Update NICHT aktiv: {{ auto_update_vault_password_file }} fehlt. Anlegen mit
+      "install -m 600 /dev/null {{ auto_update_vault_password_file }}", Vault-Passwort eintragen,
+      Playbook erneut mit --tags auto_update ausfuehren.
+  when: not auto_update_vault_file.stat.exists

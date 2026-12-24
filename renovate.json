@@ -1,0 +1,66 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "ignorePresets": [
+    "workarounds:grafanaDockerImageVersioning"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "* 0-2 * * *"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Container-Images in roles/*/defaults/main.yml (Variablen *_image)",
+      "managerFilePatterns": [
+        "/^roles/[^/]+/defaults/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "_image:\\s*\"?(?<depName>[^\\s:\"]+):(?<currentValue>[^\\s\"@]+)\"?"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Minor und Patch: automatisch nach main, der naechtliche Lauf auf dem vServer rollt sie aus",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "automergeType": "branch"
+    },
+    {
+      "description": "Major: nur als PR, wird von Hand gemergt",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false,
+      "labels": [
+        "major"
+      ]
+    },
+    {
+      "description": "nginx: nur die stabilen Versionen (gerade Minor-Nummer)",
+      "matchPackageNames": [
+        "nginx"
+      ],
+      "allowedVersions": "/^1\\.\\d*[02468](\\.\\d+)?-alpine$/"
+    },
+    {
+      "description": "InfluxDB 3 ist ein anderes Produkt",
+      "matchPackageNames": [
+        "influxdb"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "prBodyNotes": [
+        "**Achtung:** InfluxDB 3 kann die Daten von 2.x nicht uebernehmen und unterstuetzt kein Flux. Telegraf-Ausgabe und alle Grafana-Dashboards muessten umgebaut werden. Nicht ohne Migrationsplan mergen."
+      ]
+    }
+  ]
+}

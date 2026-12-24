@@ -1,0 +1,10 @@
+[Unit]
+Description=vServer jede Nacht aktualisieren
+
+[Timer]
+OnCalendar={{ auto_update_zeit }}
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

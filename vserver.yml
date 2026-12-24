@@ -1,6 +1,7 @@
 ---
 # vServer (Ubuntu 24.04), lokal auf dem vServer als root:
 #   ansible-playbook -i inventories/vserver vserver.yml
+# Laeuft zusaetzlich jede Nacht automatisch (Rolle auto_update, Timer vserver-update.timer)
 # Monitoring-Dienste laufen als Docker-Container (network_mode: host), Daten unter /opt/monitoring
 # Webserver fuer tvitt.de (nginx, certbot) ebenfalls als Container, Daten unter /opt/tvitt
 - name: vServer einrichten
@@ -23,3 +24,5 @@
       tags: [monitoring, grafana]
     - role: webserver
       tags: [webserver]
+    - role: auto_update
+      tags: [auto_update]
