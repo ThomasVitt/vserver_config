@@ -1,0 +1,209 @@
+---
+- name: Paket rsync installieren (rrsync fuer den Upload aus GitHub Actions)
+  ansible.builtin.apt:
+    name: rsync
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# --- Upload-Benutzer ---
+
+# Kein Passwort (gesperrt); die Shell wird fuer den erzwungenen rrsync-Befehl gebraucht
+- name: Benutzer fuer den Upload anlegen
+  ansible.builtin.user:
+    name: "{{ webserver_deploy_user }}"
+    shell: /bin/bash
+    password_lock: true
+
+- name: Verzeichnis fuer die Seite anlegen
+  ansible.builtin.file:
+    path: "{{ webserver_root }}"
+    state: directory
+    owner: "{{ webserver_deploy_user }}"
+    group: "{{ webserver_deploy_user }}"
+    mode: "0755"
+
+- name: SSH-Verzeichnis des Upload-Benutzers anlegen
+  ansible.builtin.file:
+    path: "/home/{{ webserver_deploy_user }}/.ssh"
+    state: directory
+    owner: "{{ webserver_deploy_user }}"
+    group: "{{ webserver_deploy_user }}"
+    mode: "0700"
+
+# Ersetzt die Datei komplett: nur dieser eine Schluessel, und der darf nur in webserver_root schreiben
+- name: Upload-Schluessel eintragen (nur rsync nach {{ webserver_root }})
+  ansible.builtin.copy:
+    dest: "/home/{{ webserver_deploy_user }}/.ssh/authorized_keys"
+    owner: "{{ webserver_deploy_user }}"
+    group: "{{ webserver_deploy_user }}"
+    mode: "0600"
+    content: |
+      command="/usr/bin/rrsync -wo {{ webserver_root }}",restrict {{ webserver_deploy_pubkey | trim }}
+  when: webserver_deploy_pubkey | length > 0
+
+# --- nginx und certbot ---
+
+- name: Verzeichnisse anlegen
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ webserver_dir }}", mode: "0755" }
+    - { path: "{{ webserver_dir }}/nginx/tvitt", mode: "0755" }
+    - { path: "{{ webserver_dir }}/nginx/docker-entrypoint.d", mode: "0755" }
+    - { path: "{{ webserver_acme_root }}", mode: "0755" }
+    - { path: /etc/letsencrypt, mode: "0755" }
+    # Ohne Gruppe 101 schreiben die nginx-Worker nach der taeglichen Rotation nicht mehr ins neue Log
+    - { path: "{{ webserver_log_dir }}", mode: "0750", group: "{{ webserver_nginx_gid }}" }
+
+- name: Konfiguration fuer nginx kopieren
+  ansible.builtin.copy:
+    src: "nginx/{{ item.datei }}"
+    dest: "{{ webserver_dir }}/nginx/{{ item.datei }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { datei: nginx.conf, mode: "0644" }
+    - { datei: tvitt/default.conf, mode: "0644" }
+    - { datei: tvitt/http.conf, mode: "0644" }
+    - { datei: tvitt/https.conf, mode: "0644" }
+    - { datei: tvitt/tls.conf, mode: "0644" }
+    - { datei: tvitt/headers.conf, mode: "0644" }
+    - { datei: docker-entrypoint.d/40-tvitt-https.sh, mode: "0755" }
+    - { datei: healthcheck.sh, mode: "0755" }
+  register: webserver_nginx_conf
+
+- name: Log-Rotation einrichten (7 Tage, siehe Datenschutzerklaerung)
+  ansible.builtin.copy:
+    src: nginx-tvitt
+    dest: /etc/logrotate.d/nginx-tvitt
+    owner: root
+    group: root
+    mode: "0644"
+
+# Frueher per docker compose aus dem Repo tvitt-de angelegt; die Container verwaltet jetzt diese Rolle
+- name: Alte Compose-Datei aus tvitt-de entfernen
+  ansible.builtin.file:
+    path: "{{ webserver_dir }}/compose.yaml"
+    state: absent
+
+# restart_policy always: startet auch nach einem Neustart von Docker wieder, selbst wenn der Container vorher gestoppt war.
+# Den Fall "laeuft, antwortet aber nicht" (Healthcheck unhealthy) uebernimmt der Watchdog unten.
+- name: Container tvitt-nginx starten
+  community.docker.docker_container:
+    name: tvitt-nginx
+    image: "{{ webserver_nginx_image }}"
+    pull: true
+    state: started
+    restart_policy: always
+    network_mode: host
+    init: true
+    read_only: true
+    tmpfs: [/run, /tmp, /var/cache/nginx, /etc/nginx/aktiv]
+    cap_drop: [ALL]
+    # DAC_OVERRIDE: nach einer Log-Rotation gehoert die Logdatei dem nginx-Benutzer; der Hauptprozess muss sie trotzdem oeffnen koennen
+    capabilities: [NET_BIND_SERVICE, CHOWN, SETUID, SETGID, KILL, DAC_OVERRIDE]
+    security_opts: [no-new-privileges:true]
+    volumes:
+      - "{{ webserver_dir }}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"
+      - "{{ webserver_dir }}/nginx/tvitt:/etc/nginx/tvitt:ro"
+      - "{{ webserver_dir }}/nginx/docker-entrypoint.d/40-tvitt-https.sh:/docker-entrypoint.d/40-tvitt-https.sh:ro"
+      - "{{ webserver_dir }}/nginx/healthcheck.sh:/usr/local/bin/tvitt-healthcheck:ro"
+      - "{{ webserver_root }}:/var/www/tvitt.de:ro"
+      - "{{ webserver_acme_root }}:/var/www/letsencrypt:ro"
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - "{{ webserver_log_dir }}:/var/log/nginx/tvitt"
+    healthcheck:
+      test: [CMD, /usr/local/bin/tvitt-healthcheck]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 20s
+    log_driver: json-file
+    log_options: { max-size: "1m", max-file: "3" }
+  register: webserver_nginx_container
+
+# Prueft zweimal taeglich, ob das Zertifikat erneuert werden muss (ab 30 Tage vor Ablauf)
+- name: Container tvitt-certbot starten
+  community.docker.docker_container:
+    name: tvitt-certbot
+    image: "{{ webserver_certbot_image }}"
+    pull: true
+    state: started
+    restart_policy: always
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "trap exit TERM; while :; do certbot renew --webroot -w /var/www/letsencrypt --quiet; sleep 12h & wait $!; done"
+    security_opts: [no-new-privileges:true]
+    volumes:
+      - "{{ webserver_acme_root }}:/var/www/letsencrypt"
+      - /etc/letsencrypt:/etc/letsencrypt
+    log_driver: json-file
+    log_options: { max-size: "1m", max-file: "3" }
+
+- name: Vorhandenes Zertifikat pruefen
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ webserver_domains[0] }}/fullchain.pem"
+  register: webserver_cert
+
+# Nur beim ersten Mal; Voraussetzung: die DNS-Eintraege zeigen auf den vServer
+- name: Erstes Zertifikat bei Let's Encrypt holen
+  ansible.builtin.command:
+    argv: >-
+      {{ ['docker', 'run', '--rm',
+          '-v', webserver_acme_root ~ ':/var/www/letsencrypt',
+          '-v', '/etc/letsencrypt:/etc/letsencrypt',
+          webserver_certbot_image,
+          'certonly', '--webroot', '-w', '/var/www/letsencrypt', '--non-interactive',
+          '--email', webserver_letsencrypt_email, '--agree-tos', '--no-eff-email']
+         + (webserver_domains | map('regex_replace', '^', '--domains=') | list) }}
+  when: not webserver_cert.stat.exists
+  changed_when: true
+  register: webserver_cert_neu
+
+- name: Nach Aenderung der Konfiguration tvitt-nginx neu starten
+  ansible.builtin.command: docker restart tvitt-nginx
+  when:
+    - webserver_nginx_conf is changed or webserver_cert_neu is changed
+    - webserver_nginx_container is not changed
+  changed_when: true
+
+# --- Watchdog ---
+
+- name: Watchdog-Skript installieren
+  ansible.builtin.copy:
+    src: watchdog/tvitt-watchdog.sh
+    dest: /usr/local/sbin/tvitt-watchdog
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Watchdog-Units fuer systemd installieren
+  ansible.builtin.copy:
+    src: "watchdog/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [tvitt-watchdog.service, tvitt-watchdog.timer]
+  register: webserver_watchdog_units
+
+- name: Watchdog-Timer aktivieren
+  ansible.builtin.systemd:
+    name: tvitt-watchdog.timer
+    state: started
+    enabled: true
+    daemon_reload: "{{ webserver_watchdog_units is changed }}"
+
+- name: Warten, bis nginx antwortet (Healthcheck "healthy")
+  community.docker.docker_container_info:
+    name: tvitt-nginx
+  register: webserver_health
+  until: webserver_health.container.State.Health.Status | default('') == 'healthy'
+  retries: 30
+  delay: 3

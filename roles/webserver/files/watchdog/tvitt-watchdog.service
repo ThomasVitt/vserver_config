@@ -1,0 +1,9 @@
+# /etc/systemd/system/tvitt-watchdog.service (auf dem Host)
+[Unit]
+Description=Watchdog für tvitt.de (nginx- und certbot-Container)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tvitt-watchdog

@@ -1,0 +1,17 @@
+---
+# Webserver fuer tvitt.de: nginx und certbot als Docker-Container (network_mode: host).
+# Die Seite selbst baut GitHub Actions im Repo tvitt-de und laedt sie per rsync nach webserver_root.
+webserver_domains: [tvitt.de, www.tvitt.de]
+webserver_letsencrypt_email: mail@tvitt.de
+webserver_dir: /opt/tvitt
+webserver_root: /var/www/tvitt.de
+webserver_acme_root: /var/www/letsencrypt
+webserver_log_dir: /var/log/nginx-tvitt
+webserver_nginx_image: nginx:1.30-alpine
+webserver_certbot_image: certbot/certbot:v5.8.0
+# UID/GID von nginx im Container: die Worker muessen das Log-Verzeichnis betreten koennen
+webserver_nginx_gid: 101
+# Benutzer fuer den Upload aus GitHub Actions; sein Schluessel darf nur nach webserver_root schreiben (rrsync -wo)
+webserver_deploy_user: deploy
+# Oeffentlicher Schluessel (Inhalt von tvitt-deploy.pub). Leer: authorized_keys bleibt unveraendert.
+webserver_deploy_pubkey: ""

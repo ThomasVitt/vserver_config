@@ -54,6 +54,14 @@
       After={{ docker_host_after_units | join(' ') }}
   notify: Reload systemd
 
+# docker.service startet mit "-H fd://" und braucht dafuer docker.socket. Ist der Socket aus,
+# scheitert jeder Start mit "no sockets found via socket activation" (so am 8.12.2026 passiert).
+- name: Docker-Socket aktivieren und starten
+  ansible.builtin.systemd:
+    name: docker.socket
+    state: started
+    enabled: true
+
 - name: Docker aktivieren und starten
   ansible.builtin.systemd:
     name: docker

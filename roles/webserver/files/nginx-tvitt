@@ -1,0 +1,14 @@
+# /etc/logrotate.d/nginx-tvitt  (auf dem Host)
+# Zugriffslogs von tvitt.de täglich rotieren und nach 7 Tagen löschen.
+/var/log/nginx-tvitt/*.log {
+	daily
+	rotate 6
+	missingok
+	notifempty
+	compress
+	delaycompress
+	sharedscripts
+	postrotate
+		docker kill --signal=USR1 tvitt-nginx >/dev/null 2>&1 || true
+	endscript
+}

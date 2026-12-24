@@ -38,3 +38,7 @@ wg_peers:
   - name: home_pi_5
     public_key: "BC8NVAyjcgqkdevjanWbf3ORgcuXBeoMNXhWBSM3iig="
     allowed_ips: 10.8.0.6/32
+
+# Webserver tvitt.de: oeffentlicher Schluessel, mit dem GitHub Actions die Seite hochlaedt
+# (Inhalt von tvitt-deploy.pub, kein Geheimnis). Leer: authorized_keys von "deploy" bleibt unveraendert.
+webserver_deploy_pubkey: ""
