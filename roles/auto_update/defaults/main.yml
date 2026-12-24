@@ -1,0 +1,9 @@
+---
+# Naechtliches Update: git pull im Repo, dann vserver.yml. docker_container mit pull: true
+# holt dabei die neuesten Images der eingetragenen Tags (z. B. grafana:13.4 -> neuester 13.4.x)
+# und erstellt nur Container neu, deren Image sich geaendert hat. Neue Minor-Versionen
+# traegt Renovate in roles/*/defaults/main.yml ein (renovate.json).
+auto_update_zeit: "*-*-* 03:30:00"
+# Vault-Passwort fuer den unbeaufsichtigten Lauf (von Hand anlegen, root, 0600).
+# Fehlt die Datei, wird der Timer nicht aktiviert.
+auto_update_vault_password_file: /root/.vault_pass

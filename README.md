@@ -19,6 +19,7 @@ vserver.yml                 # wireguard_server, docker_host, mosquitto_server, i
                             # telegraf_server, grafana, webserver (connection: local)
 raspi.yml                   # raspi_base, wireguard_client, monitoring_client, homeassistant (connection: local)
 ha_update.yml               # nur Home Assistant aktualisieren (Image ziehen, bei neuer Version neu erstellen)
+renovate.json               # Renovate: neue Image-Versionen (Minor automatisch, Major als PR)
 inventories/
   vserver/                  # hosts.yml (localhost), group_vars/vserver/{main.yml, vault.yml}
   stall_pi_4/               # hosts.yml (localhost), group_vars/raspi/{main.yml, vault.yml}
@@ -83,6 +84,46 @@ ansible-playbook -i inventories/vserver vserver.yml
 
 Das Playbook bricht ab, wenn `wg_peers` leer ist (sonst wuerden alle Peers entfernt).
 `wg0.conf` wird komplett aus `wg_peers` erzeugt: jeder Peer muss dort stehen.
+
+## Naechtliches Update (Minor-Versionen)
+
+```
+Renovate (nachts 0-3 Uhr)                       vServer (03:30, vserver-update.timer)
+ neue Minor/Patch-Version eines Images  ---->   git pull --ff-only
+ -> Check-Workflow gruen -> direkt in main      ansible-playbook vserver.yml
+ neue Major-Version -> PR, von Hand mergen      -> nur Container mit neuem Image werden neu erstellt
+```
+
+- [Renovate](https://github.com/apps/renovate) liest die Variablen `*_image` in
+  `roles/*/defaults/main.yml` (`renovate.json`). Minor- und Patch-Updates merged es selbst,
+  sobald der Workflow **Check** gruen ist (Syntax aller Playbooks, alle Images existieren).
+  Major-Updates kommen als PR mit Label `major`. Uebersicht: Issue "Dependency Dashboard".
+- nginx bleibt auf der stabilen Linie (gerade Minor-Nummer, z. B. 1.30 -> 1.32).
+- Home Assistant (`:stable`) wird nicht von Renovate verwaltet, sondern mit `ha_update.yml`.
+  Die Images auf den Pis (Telegraf, Mosquitto) aktualisiert Renovate im Repo; auf dem Pi
+  kommen sie erst mit dem naechsten Lauf von `raspi.yml` an.
+
+Einmalig auf dem vServer, damit der Timer laeuft (die Datei bleibt nur auf dem Server):
+
+```bash
+install -m 600 /dev/null /root/.vault_pass
+nano /root/.vault_pass          # Vault-Passwort eintragen
+ansible-playbook -i inventories/vserver vserver.yml --tags auto_update
+```
+
+Ohne `/root/.vault_pass` bleibt der Timer aus (das Playbook meldet das). Wer root auf dem
+vServer hat, kann damit den Vault entschluesseln.
+
+```bash
+systemctl list-timers vserver-update.timer        # naechster Lauf
+journalctl -u vserver-update --since yesterday    # was der letzte Lauf getan hat
+systemctl start vserver-update                    # sofort ausfuehren
+systemctl disable --now vserver-update.timer      # abschalten
+```
+
+Schlaegt `git pull` fehl (z. B. lokale Aenderungen im Repo auf dem Server), bricht der Lauf
+ab, ohne etwas zu aendern. Mit ansible-core 2.16 aus Ubuntu melden die Container-Tasks
+bei jedem Lauf `changed`, ohne einen Container neu zu starten.
 
 ## Webserver tvitt.de
 

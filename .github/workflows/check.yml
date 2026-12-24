@@ -1,0 +1,27 @@
+name: Check
+
+on:
+  push:
+    branches: [main, 'renovate/**']
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      ANSIBLE_ASK_VAULT_PASS: "False"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install ansible-core==2.19.15
+      - run: ansible-galaxy collection install -r requirements.yml
+      - name: Syntax der Playbooks
+        run: for p in vserver.yml raspi.yml ha_update.yml; do ansible-playbook --syntax-check "$p"; done
+      # Faengt Tippfehler und nicht veroeffentlichte Tags ab, bevor der naechtliche Lauf sie zieht
+      - name: Alle Images existieren
+        run: |
+          grep -h -o -E '_image: *"?[^" ]+' roles/*/defaults/main.yml | sed -E 's/_image: *"?//' | sort -u | while read -r img; do
+            echo "$img"; docker manifest inspect "$img" >/dev/null || { echo "::error::Image $img nicht gefunden"; exit 1; }
+          done

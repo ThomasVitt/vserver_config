@@ -1,0 +1,16 @@
+#!/bin/sh
+# Naechtliches Update des vServers (Rolle auto_update, vserver_config).
+# Meldungen: journalctl -u vserver-update
+set -eu
+export ANSIBLE_ASK_VAULT_PASS=False ANSIBLE_NOCOLOR=1
+
+# Nicht parallel zu einem Lauf von Hand
+exec 9>/run/vserver-update.lock
+if ! flock -n 9; then
+    echo "Ein anderer Lauf ist aktiv, ueberspringe"
+    exit 0
+fi
+
+cd {{ playbook_dir }}
+git pull --ff-only
+ansible-playbook -i inventories/vserver vserver.yml --vault-password-file {{ auto_update_vault_password_file }}
